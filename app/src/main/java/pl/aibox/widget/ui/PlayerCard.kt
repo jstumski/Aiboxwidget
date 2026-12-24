@@ -59,7 +59,6 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
     private val coverPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val dimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x26000000 }
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val dimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val placeholder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF111B2A.toInt() }
     private val noteStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
