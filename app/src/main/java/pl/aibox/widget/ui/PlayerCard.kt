@@ -261,7 +261,7 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
         if (cover != null && message == null) {
             c.drawRoundRect(card, radius, radius, coverPaint)
             // przyciemnienie jasnych okładek
-            dimPaint.color = if (coverLight) 0x59000000.toInt() else 0x1A000000
+            dimPaint.color = if (coverLight) 0x33000000.toInt() else 0x00000000
             c.drawRoundRect(card, radius, radius, dimPaint)
             // dolny pasek z metadanymi i przyciskami
             panelPaint.color = if (v == 2) Palette.alpha(th.playerBg, 0xFF) else if (lightBg) 0x99FFFFFF.toInt() else Palette.alpha(th.playerBg, Themes.panelAlpha)
