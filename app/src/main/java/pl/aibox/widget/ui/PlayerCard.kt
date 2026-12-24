@@ -59,6 +59,7 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
     private val coverPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val dimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x26000000 }
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val placeholder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF111B2A.toInt() }
     private val noteStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -219,7 +220,7 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
     private fun updateShader() {
         val b = cover
         coverLight = b != null && isLight(b)
-        lightBg = Themes.current.light || coverLight
+        lightBg = Themes.current.light
         applyTheme()
         if (b == null || card.width() <= 0f) {
             coverPaint.shader = null
@@ -256,10 +257,13 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
     override fun drawBackdrop(c: Canvas) {
         val th = Themes.current
         val v = variant()
-        val wantLight = th.light || (v != 2 && cover != null && message == null && coverLight)
+        val wantLight = th.light
         if (lightBg != wantLight) { lightBg = wantLight; applyTheme() }
         if (cover != null && message == null) {
             c.drawRoundRect(card, radius, radius, coverPaint)
+            // przyciemnienie jasnych okładek
+            dimPaint.color = if (coverLight) 0x8C000000.toInt() else 0x33000000
+            c.drawRoundRect(card, radius, radius, dimPaint)
             // dolny pasek z metadanymi i przyciskami
             panelPaint.color = if (v == 2) Palette.alpha(th.playerBg, 0xFF) else if (lightBg) 0x99FFFFFF.toInt() else Palette.alpha(th.playerBg, Themes.panelAlpha)
             c.save()
