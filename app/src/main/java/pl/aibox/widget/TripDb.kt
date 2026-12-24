@@ -1,0 +1,142 @@
+package pl.aibox.widget
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.location.Location
+import java.util.Locale
+
+class Trip(val id: Long, val start: Long, val end: Long, val dist: Double, val moving: Long, val maxs: Float) {
+    val avgKmh: Double get() = if (moving > 0) dist / (moving / 1000.0) * 3.6 else 0.0
+    val durationMs: Long get() = (end - start).coerceAtLeast(0L)
+}
+
+class Pt(val t: Long, val lat: Double, val lon: Double, val alt: Double, val spd: Float)
+
+fun fmtDur(ms: Long): String {
+    val m = ms / 60_000L
+    return String.format(Locale.US, "%d:%02d", m / 60, m % 60)
+}
+
+fun fmtKm(meters: Double): String = String.format(Locale("pl", "PL"), "%.1f km", meters / 1000.0)
+
+/** Aktualny stan rejestratora, odczytywany przez moduł "Trasa". */
+object TripState {
+    @Volatile var active = false
+    @Volatile var dist = 0.0
+    @Volatile var movingMs = 0L
+    @Volatile var maxs = 0f
+    @Volatile var speed = 0f
+    @Volatile var lastDist = 0.0
+    @Volatile var lastMs = 0L
+    @Volatile var lastMax = 0f
+
+    private const val N = 60
+    private val hist = FloatArray(N)
+    private var cnt = 0
+    private var lastPush = 0L
+
+    @Synchronized fun clearHist() { cnt = 0; lastPush = 0L }
+
+    /** Próbki prędkości (m/s) do wykresu, nie częściej niż co 3 s. */
+    @Synchronized fun pushSpeed(v: Float, now: Long) {
+        if (cnt > 0 && now - lastPush < 3000L) return
+        lastPush = now
+        if (cnt < N) hist[cnt++] = v else {
+            System.arraycopy(hist, 1, hist, 0, N - 1)
+            hist[N - 1] = v
+        }
+    }
+
+    @Synchronized fun history(): FloatArray = hist.copyOf(cnt)
+}
+
+class TripDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "trips.db", null, 1) {
+
+    init { setWriteAheadLoggingEnabled(true) }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE trips(id INTEGER PRIMARY KEY AUTOINCREMENT, start INTEGER, end INTEGER, dist REAL, moving INTEGER, maxs REAL)")
+        db.execSQL("CREATE TABLE pts(trip INTEGER, t INTEGER, lat REAL, lon REAL, alt REAL, spd REAL)")
+        db.execSQL("CREATE INDEX pts_trip ON pts(trip)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+
+    fun begin(start: Long): Long {
+        val v = ContentValues().apply {
+            put("start", start); put("end", 0L); put("dist", 0.0); put("moving", 0L); put("maxs", 0.0)
+        }
+        return writableDatabase.insert("trips", null, v)
+    }
+
+    fun addPoint(trip: Long, p: Pt) {
+        val v = ContentValues().apply {
+            put("trip", trip); put("t", p.t); put("lat", p.lat); put("lon", p.lon)
+            put("alt", p.alt); put("spd", p.spd.toDouble())
+        }
+        writableDatabase.insert("pts", null, v)
+    }
+
+    fun finish(id: Long, end: Long, dist: Double, moving: Long, maxs: Float) {
+        val v = ContentValues().apply {
+            put("end", end); put("dist", dist); put("moving", moving); put("maxs", maxs.toDouble())
+        }
+        writableDatabase.update("trips", v, "id=?", arrayOf(id.toString()))
+    }
+
+    fun delete(id: Long) {
+        writableDatabase.delete("pts", "trip=?", arrayOf(id.toString()))
+        writableDatabase.delete("trips", "id=?", arrayOf(id.toString()))
+    }
+
+    fun trips(): List<Trip> {
+        val out = ArrayList<Trip>()
+        readableDatabase.rawQuery(
+            "SELECT id,start,end,dist,moving,maxs FROM trips WHERE end>0 ORDER BY start DESC", null
+        ).use {
+            while (it.moveToNext()) {
+                out += Trip(it.getLong(0), it.getLong(1), it.getLong(2), it.getDouble(3), it.getLong(4), it.getDouble(5).toFloat())
+            }
+        }
+        return out
+    }
+
+    fun points(id: Long): List<Pt> {
+        val out = ArrayList<Pt>()
+        readableDatabase.rawQuery(
+            "SELECT t,lat,lon,alt,spd FROM pts WHERE trip=? ORDER BY t", arrayOf(id.toString())
+        ).use {
+            while (it.moveToNext()) {
+                out += Pt(it.getLong(0), it.getDouble(1), it.getDouble(2), it.getDouble(3), it.getDouble(4).toFloat())
+            }
+        }
+        return out
+    }
+
+    /** Przejazdy przerwane (np. wyłączenie zasilania): domyka je na podstawie zapisanych punktów. */
+    fun repairOrphans() {
+        val ids = ArrayList<Long>()
+        readableDatabase.rawQuery("SELECT id FROM trips WHERE end=0", null).use {
+            while (it.moveToNext()) ids += it.getLong(0)
+        }
+        for (id in ids) {
+            val pts = points(id)
+            if (pts.size < 2) { delete(id); continue }
+            var d = 0.0
+            var mv = 0L
+            var mx = 0f
+            val r = FloatArray(1)
+            for (i in 1 until pts.size) {
+                Location.distanceBetween(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon, r)
+                if (pts[i].spd > 0.6f && r[0] < 300f) {
+                    d += r[0]
+                    mv += (pts[i].t - pts[i - 1].t).coerceIn(0L, 5000L)
+                }
+                if (pts[i].spd > mx) mx = pts[i].spd
+            }
+            if (d < 300.0) delete(id) else finish(id, pts.last().t, d, mv, mx)
+        }
+    }
+}

@@ -1,0 +1,190 @@
+package pl.aibox.widget
+
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import kotlin.math.roundToInt
+
+data class WeatherData(
+    val temp: Int, val code: Int, val isDay: Boolean,
+    val feels: Int = temp, val wind: Int = 0,
+    val hi: Int = temp, val lo: Int = temp,
+    val at: Long = System.currentTimeMillis()
+)
+data class AddressData(val street: String, val city: String)
+
+object Api {
+
+    private fun get(url: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 10_000
+        c.readTimeout = 10_000
+        c.setRequestProperty("User-Agent", "AiboxWidget/1.0 (Android)")
+        try {
+            if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
+            return c.inputStream.bufferedReader().readText()
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun f(v: Double) = String.format(Locale.US, "%.5f", v)
+
+    fun weather(lat: Double, lon: Double): WeatherData {
+        val j = JSONObject(
+            get(
+                "https://api.open-meteo.com/v1/forecast?latitude=${f(lat)}&longitude=${f(lon)}" +
+                    "&current=temperature_2m,apparent_temperature,wind_speed_10m,weather_code,is_day" +
+                    "&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto"
+            )
+        )
+        val cur = j.getJSONObject("current")
+        val t = cur.getDouble("temperature_2m")
+        val daily = j.optJSONObject("daily")
+        val hi = daily?.optJSONArray("temperature_2m_max")?.optDouble(0, t) ?: t
+        val lo = daily?.optJSONArray("temperature_2m_min")?.optDouble(0, t) ?: t
+        return WeatherData(
+            t.roundToInt(),
+            cur.getInt("weather_code"),
+            cur.optInt("is_day", 1) == 1,
+            cur.optDouble("apparent_temperature", t).roundToInt(),
+            cur.optDouble("wind_speed_10m", 0.0).roundToInt(),
+            hi.roundToInt(),
+            lo.roundToInt()
+        )
+    }
+
+    /** Najpierw Geocoder systemowy (backend Google), a gdy go nie ma lub zawiedzie, Nominatim. */
+    @Suppress("DEPRECATION")
+    fun address(ctx: android.content.Context, lat: Double, lon: Double): AddressData {
+        try {
+            if (android.location.Geocoder.isPresent()) {
+                val list = android.location.Geocoder(ctx, Locale("pl", "PL")).getFromLocation(lat, lon, 5).orEmpty()
+                val first = list.firstOrNull()
+                // rondo, most, wiadukt itp. w pierwszych wynikach: pokaż samą nazwę obiektu
+                val special = Regex("(?i)\\b(rondo|most|wiadukt|tunel|estakada|węzeł|skrzyżowanie)\\b")
+                for (r in list.take(2)) {
+                    val name = listOf(r.thoroughfare, r.featureName, r.getAddressLine(0)?.substringBefore(","))
+                        .firstOrNull { !it.isNullOrBlank() && special.containsMatchIn(it) }
+                    if (name != null) {
+                        val city = (r.locality ?: r.subAdminArea ?: r.adminArea).orEmpty()
+                        return AddressData(name.trim(), city)
+                    }
+                }
+                // preferuj wynik z numerem domu (pierwszy bywa samą ulicą)
+                val a = list.firstOrNull { !it.thoroughfare.isNullOrEmpty() && !it.subThoroughfare.isNullOrEmpty() } ?: first
+                if (a != null) {
+                    val road = a.thoroughfare.orEmpty()
+                    var nr = a.subThoroughfare.orEmpty()
+                    if (nr.isEmpty() && road.isNotEmpty()) {
+                        // numer bywa tylko w pełnej linii adresu: "Ulica 10, 00-001 Miasto"
+                        val line = a.getAddressLine(0).orEmpty().substringBefore(",")
+                        if (line.startsWith(road)) nr = line.removePrefix(road).trim().takeIf { it.any(Char::isDigit) }.orEmpty()
+                    }
+                    val city = (a.locality ?: a.subAdminArea ?: a.adminArea).orEmpty()
+                    var street = "$road $nr".trim()
+                    var cityOut = city
+                    if (street.isEmpty()) {
+                        street = (a.subLocality ?: a.featureName ?: city).orEmpty()
+                        if (street == city) cityOut = ""
+                    }
+                    if (street.isNotEmpty()) return AddressData(street, cityOut)
+                }
+            }
+        } catch (_: Exception) {}
+        return nominatim(lat, lon)
+    }
+
+    class CoverHit(val url: String, val artist: String, val track: String)
+
+    private fun clean(s: String): String =
+        s.replace(Regex("\\(.*?\\)|\\[.*?]"), " ")
+            .replace(Regex("(?i)\\s+(feat\\.?|ft\\.?|featuring)\\s.*$"), "")
+            .replace(Regex("(?i)\\s*-\\s*(remaster(ed)?|radio edit|single version|mono|stereo).*$"), "")
+            .trim()
+
+    private fun norm(s: String): String =
+        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace("ł", "l").filter { it.isLetterOrDigit() && it.code < 128 }
+
+    /**
+     * Szuka okładki w iTunes Search (bez klucza). Kolejność wykonawca/tytuł nie ma znaczenia
+     * (radia podają raz "Wykonawca - Tytuł", raz "Tytuł - Wykonawca"): wynik jest dopasowany w obie strony,
+     * a zwrócone nazwy wykonawcy i utworu są już we właściwej kolejności.
+     */
+    fun trackCover(x: String, y: String): CoverHit? {
+        val a = clean(x)
+        val b = clean(y)
+        val na = norm(a)
+        val nb = norm(b)
+        if (na.length < 2 || nb.length < 2) return null
+        for (country in listOf("PL", "US")) {
+            val q = java.net.URLEncoder.encode("$a $b", "UTF-8")
+            val arr = JSONObject(get("https://itunes.apple.com/search?term=$q&entity=song&limit=15&country=$country"))
+                .optJSONArray("results") ?: continue
+            for (i in 0 until arr.length()) {
+                val r = arr.getJSONObject(i)
+                val ra = norm(r.optString("artistName"))
+                val rt = norm(r.optString("trackName"))
+                if (ra.length < 2 || rt.length < 2) continue
+                fun m(p: String, q2: String): Boolean {
+                    if (p == q2) return true
+                    val sh = minOf(p.length, q2.length)
+                    val lo = maxOf(p.length, q2.length)
+                    return sh >= 4 && sh * 100 / lo >= 60 && (p.contains(q2) || q2.contains(p))
+                }
+                val ok = (m(ra, na) && m(rt, nb)) || (m(ra, nb) && m(rt, na))
+                if (ok) {
+                    val u = r.optString("artworkUrl100")
+                    if (u.isNotEmpty()) {
+                        return CoverHit(u.replace("100x100bb", "600x600bb"), r.optString("artistName"), r.optString("trackName"))
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun nominatim(lat: Double, lon: Double): AddressData {
+        val j = JSONObject(
+            get(
+                "https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18" +
+                    "&accept-language=pl&lat=${f(lat)}&lon=${f(lon)}"
+            )
+        )
+        val a = j.optJSONObject("address") ?: return AddressData(j.optString("display_name"), "")
+
+        fun first(vararg keys: String): String =
+            keys.map { a.optString(it, "") }.firstOrNull { it.isNotEmpty() } ?: ""
+
+        val road = first("road", "pedestrian", "footway", "path", "cycleway", "residential")
+        val nr = a.optString("house_number", "")
+        val city = first("city", "town", "village", "municipality", "suburb", "county")
+
+        var street = "$road $nr".trim()
+        var cityOut = city
+        if (street.isEmpty()) {
+            street = first("neighbourhood", "suburb", "hamlet").ifEmpty { city }
+            if (street == city) cityOut = ""
+        }
+        if (street.isEmpty()) street = j.optString("display_name")
+        return AddressData(street, cityOut)
+    }
+
+    fun describe(code: Int): String = when (code) {
+        0 -> "Bezchmurnie"
+        1 -> "Pogodnie"
+        2 -> "Małe zachmurzenie"
+        3 -> "Pochmurno"
+        45, 48 -> "Mgła"
+        51, 53, 55, 56, 57 -> "Mżawka"
+        61, 63, 65, 66, 67 -> "Deszcz"
+        71, 73, 75, 77 -> "Śnieg"
+        80, 81, 82 -> "Przelotny deszcz"
+        85, 86 -> "Przelotny śnieg"
+        95, 96, 99 -> "Burza"
+        else -> "—"
+    }
+}

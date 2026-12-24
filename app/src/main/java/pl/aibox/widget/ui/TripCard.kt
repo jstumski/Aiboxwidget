@@ -1,0 +1,332 @@
+package pl.aibox.widget.ui
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import pl.aibox.widget.TripState
+import pl.aibox.widget.fmtDur
+import pl.aibox.widget.fmtKm
+import java.util.Locale
+
+/** Bieżący przejazd (dystans, czas jazdy, średnia, maksimum); dotknięcie otwiera listę tras. */
+class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, false) {
+
+    var onOpen: (() -> Unit)? = null
+
+    private val big = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+    }
+    private val unit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    private val status = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textAlign = Paint.Align.RIGHT
+        letterSpacing = 0.08f
+    }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val oval = RectF()
+    private val ticker = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            invalidate()
+            ticker.postDelayed(this, 1000L)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        ticker.post(tick)
+    }
+
+    override fun onDetachedFromWindow() {
+        ticker.removeCallbacks(tick)
+        super.onDetachedFromWindow()
+    }
+
+    /** Ikony rysowane kodem: 0 = zegar, 1 = prędkościomierz, 2 = strzałka w górę (max). */
+    private fun drawIcon(c: Canvas, type: Int, cx: Float, cy: Float, s: Float) {
+        stroke.strokeWidth = maxOf(1.5f * dp, s * 0.11f)
+        when (type) {
+            0 -> {
+                c.drawCircle(cx, cy, 0.42f * s, stroke)
+                c.drawLine(cx, cy, cx, cy - 0.27f * s, stroke)
+                c.drawLine(cx, cy, cx + 0.2f * s, cy + 0.1f * s, stroke)
+            }
+            1 -> {
+                oval.set(cx - 0.46f * s, cy - 0.46f * s, cx + 0.46f * s, cy + 0.46f * s)
+                c.drawArc(oval, 150f, 240f, false, stroke)
+                c.drawLine(cx, cy + 0.08f * s, cx + 0.26f * s, cy - 0.2f * s, stroke)
+            }
+            3 -> {
+                c.drawLine(cx - 0.3f * s, cy + 0.3f * s, cx + 0.3f * s, cy - 0.3f * s, stroke)
+                c.drawCircle(cx - 0.32f * s, cy + 0.32f * s, 0.1f * s, stroke)
+                c.drawCircle(cx + 0.32f * s, cy - 0.32f * s, 0.1f * s, stroke)
+            }
+            else -> {
+                c.drawLine(cx, cy + 0.4f * s, cx, cy - 0.4f * s, stroke)
+                c.drawLine(cx, cy - 0.4f * s, cx - 0.27f * s, cy - 0.12f * s, stroke)
+                c.drawLine(cx, cy - 0.4f * s, cx + 0.27f * s, cy - 0.12f * s, stroke)
+            }
+        }
+    }
+
+    private val tileRect = RectF()
+
+    private fun avgKmh(dist: Double, ms: Long) = if (ms > 0) dist / (ms / 1000.0) * 3.6 else 0.0
+
+    private fun drawStatus(c: Canvas, active: Boolean, right: Float, top: Float, maxW: Float, size: Float) {
+        val muted = Palette.alpha(Themes.current.text, 0xB0)
+        val label = if (active) "NAGRYWA" else "OSTATNIA"
+        status.color = muted
+        TextFit.singleLine(status, label, maxW, size, size)
+        val sf = status.fontMetrics
+        val lw = status.measureText(label)
+        val sy = top - sf.ascent
+        drawText(c, label, right, sy, status)
+        val dr = status.textSize * 0.28f
+        val pulse = active && (SystemClock.uptimeMillis() / 600L) % 2L == 0L
+        dotPaint.color = if (active) (if (pulse) 0xFFFF3B30.toInt() else 0x66FF3B30) else muted
+        c.drawCircle(right - lw - dr * 2.2f, sy + (sf.ascent + sf.descent) / 2f, dr, dotPaint)
+    }
+
+    private fun tile(c: Canvas, l: Float, t: Float, r: Float, b: Float) {
+        dotPaint.color = Palette.alpha(Themes.current.text, 0x16)
+        tileRect.set(l, t, r, b)
+        c.drawRoundRect(tileRect, 8f * dp, 8f * dp, dotPaint)
+    }
+
+    /** Wariant A: kafelki. */
+    private fun drawTiles(c: Canvas, th: Theme, active: Boolean, dist: Double, ms: Long, mx: Float) {
+        val w = content.width()
+        val h = content.height()
+        val g = 5f * dp
+        val topH = h * 0.5f - g / 2f
+        val botH = h - topH - g
+        val muted = Palette.alpha(th.text, 0xB0)
+        tile(c, content.left, content.top, content.right, content.top + topH)
+        val pad = 8f * dp
+        big.color = th.time
+        big.typeface = if (th.bold) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-light", Typeface.NORMAL)
+        val num = String.format(Locale("pl", "PL"), "%.1f", dist / 1000.0)
+        TextFit.singleLine(big, num, w * 0.45f, topH * 0.9f, topH * 0.9f)
+        val bf = big.fontMetrics
+        val by = content.top + topH / 2f - (bf.ascent + bf.descent) / 2f
+        drawText(c, num, content.left + pad, by, big)
+        unit.color = muted
+        unit.textSize = big.textSize * 0.42f
+        drawText(c, " km", content.left + pad + big.measureText(num), by, unit)
+        drawStatus(c, active, content.right - pad, content.top + topH / 2f - h * 0.07f, w * 0.36f, h * 0.14f)
+
+        val half = (w - g) / 2f
+        val y0 = content.top + topH + g
+        val items = listOf(
+            0 to fmtDur(ms),
+            1 to String.format(Locale.US, "%.0f / %.0f km/h", avgKmh(dist, ms), mx * 3.6f)
+        )
+        for ((i, it) in items.withIndex()) {
+            val l = content.left + i * (half + g)
+            tile(c, l, y0, l + half, y0 + botH)
+            small.color = Palette.alpha(th.text, 0xE6)
+            stroke.color = th.accent
+            val ts0 = botH * 0.5f
+            val maxTextW = half - 2f * pad - ts0 - 4f * dp
+            TextFit.singleLine(small, it.second, maxTextW, botH * 0.6f, botH * 0.6f)
+            val ts = small.textSize.coerceAtMost(ts0)
+            val f = small.fontMetrics
+            val cy = y0 + botH / 2f
+            drawIcon(c, it.first, l + pad + ts / 2f, cy, ts)
+            drawText(c, it.second, l + pad + ts + 4f * dp, cy - (f.ascent + f.descent) / 2f, small)
+        }
+    }
+
+    /** Wariant B: prędkość chwilowa na pierwszym planie. */
+    private fun drawSpeed(c: Canvas, th: Theme, active: Boolean, dist: Double, ms: Long, mx: Float) {
+        val w = content.width()
+        val h = content.height()
+        val muted = Palette.alpha(th.text, 0xB0)
+        big.color = th.time
+        big.typeface = if (th.bold) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-light", Typeface.NORMAL)
+        val v = String.format(Locale.US, "%.0f", if (active) TripState.speed * 3.6f else 0f)
+        val colW = w * 0.40f
+        TextFit.singleLine(big, "000", colW, h * 0.68f, h * 0.68f)
+        val bf = big.fontMetrics
+        val bw = big.measureText(v)
+        drawText(c, v, content.left + (colW - bw) / 2f, content.top + h * 0.38f - (bf.ascent + bf.descent) / 2f, big)
+        unit.color = muted
+        unit.textSize = h * 0.14f
+        val u = "km/h"
+        val uf = unit.fontMetrics
+        drawText(c, u, content.left + (colW - unit.measureText(u)) / 2f, content.bottom - uf.descent - h * 0.04f, unit)
+
+        val lines = listOf(
+            0 to (String.format(Locale("pl", "PL"), "%.1f km", dist / 1000.0)),
+            1 to fmtDur(ms),
+            2 to String.format(Locale.US, "śr %.0f · max %.0f km/h", avgKmh(dist, ms), mx * 3.6f)
+        )
+        val x0 = content.left + colW + 6f * dp
+        val rw = content.right - x0
+        val lh = h * 0.22f
+        small.color = Palette.alpha(th.text, 0xE6)
+        stroke.color = th.accent
+        val rowH = h * 0.27f
+        val y = content.top + h * 0.02f
+        for ((i, it) in lines.withIndex()) {
+            val cy = y + rowH * (i + 0.5f) + (if (i == 0) 0f else 0f)
+            val ts0 = rowH * 0.8f
+            TextFit.singleLine(small, it.second, rw - ts0 - 4f * dp, lh, lh)
+            val f = small.fontMetrics
+            drawIcon(c, if (it.first == 0) 3 else if (it.first == 1) 0 else 1, x0 + ts0 / 2f, cy, ts0 * 0.9f)
+            drawText(c, it.second, x0 + ts0 + 4f * dp, cy - (f.ascent + f.descent) / 2f, small)
+        }
+        drawStatus(c, active, content.right, content.bottom - h * 0.19f, rw, h * 0.15f)
+    }
+
+    private val line = Path()
+    private val fill = Path()
+    private val chartPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private fun drawChart(c: Canvas, l: Float, t: Float, r: Float, b: Float, color: Int) {
+        if (b - t < 8f * dp) return
+        val hs = TripState.history()
+        chartPaint.color = Palette.alpha(color, 0x40)
+        chartPaint.strokeWidth = 1f * dp
+        c.drawLine(l, b, r, b, chartPaint)
+        if (hs.size < 2) return
+        val mx = maxOf(hs.max(), 5f)
+        val stepX = (r - l) / (hs.size - 1)
+        line.reset(); fill.reset()
+        for (i in hs.indices) {
+            val x = l + i * stepX
+            val y = b - (hs[i] / mx).coerceIn(0f, 1f) * (b - t - 2f * dp)
+            if (i == 0) { line.moveTo(x, y); fill.moveTo(x, b); fill.lineTo(x, y) } else { line.lineTo(x, y); fill.lineTo(x, y) }
+        }
+        fill.lineTo(r, b); fill.close()
+        fillPaint.color = Palette.alpha(color, 0x30)
+        c.drawPath(fill, fillPaint)
+        chartPaint.color = color
+        chartPaint.strokeWidth = 2f * dp
+        c.drawPath(line, chartPaint)
+    }
+
+    override fun drawContent(c: Canvas) {
+        val th = Themes.current
+        val active = TripState.active
+        val dist = if (active) TripState.dist else TripState.lastDist
+        val ms = if (active) TripState.movingMs else TripState.lastMs
+        val mx = if (active) TripState.maxs else TripState.lastMax
+        val w = content.width()
+        val h = content.height()
+        val muted = Palette.alpha(th.text, 0xB0)
+
+        if (!active && dist <= 0.0) {
+            small.color = Palette.alpha(th.text, 0xD0)
+            val t = "Czeka na ruch"
+            val r = h * 0.07f
+            TextFit.singleLine(small, t, w - r * 4f, h * 0.4f, h * 0.4f)
+            val f = small.fontMetrics
+            dotPaint.color = muted
+            c.drawCircle(content.left + r, content.centerY(), r, dotPaint)
+            drawText(c, t, content.left + r * 3f, content.centerY() - (f.ascent + f.descent) / 2f, small)
+            return
+        }
+
+        val variant = context.getSharedPreferences("cache", Context.MODE_PRIVATE).getInt("trip_variant", 2)
+        if (variant == 0) { drawTiles(c, th, active, dist, ms, mx); return }
+        if (variant == 1) { drawSpeed(c, th, active, dist, ms, mx); return }
+
+        // góra: dystans (duży) i status
+        big.color = th.time
+        big.typeface = if (th.bold) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-light", Typeface.NORMAL)
+        val num = String.format(Locale("pl", "PL"), "%.1f", dist / 1000.0)
+        val rowH = h * 0.42f
+        TextFit.singleLine(big, num, w * 0.5f, rowH, rowH)
+        val bf = big.fontMetrics
+        val base = content.top - bf.ascent
+        drawText(c, num, content.left, base, big)
+        unit.color = muted
+        unit.textSize = big.textSize * 0.42f
+        drawText(c, " km", content.left + big.measureText(num), base, unit)
+
+        val label = if (active) "NAGRYWA" else "OSTATNIA"
+        status.color = muted
+        TextFit.singleLine(status, label, w * 0.36f, h * 0.16f, h * 0.16f)
+        val sf = status.fontMetrics
+        val lw = status.measureText(label)
+        val sy = content.top - sf.ascent
+        drawText(c, label, content.right, sy, status)
+        val dr = status.textSize * 0.28f
+        val pulse = active && (SystemClock.uptimeMillis() / 600L) % 2L == 0L
+        dotPaint.color = if (active) (if (pulse) 0xFFFF3B30.toInt() else 0x66FF3B30) else muted
+        c.drawCircle(content.right - lw - dr * 2.2f, sy + (sf.ascent + sf.descent) / 2f, dr, dotPaint)
+
+        // środek: wykres prędkości z ostatnich minut
+        val gTop = content.top + rowH + 2f * dp
+        val gBot = content.bottom - h * 0.30f - 2f * dp
+        drawChart(c, content.left, gTop, content.right, gBot, th.accent)
+
+        // dół: czas jazdy, średnia, maksimum z ikonami
+        val avg = if (ms > 0) dist / (ms / 1000.0) * 3.6 else 0.0
+        val texts = listOf(
+            fmtDur(ms),
+            String.format(Locale.US, "%.0f km/h", avg),
+            String.format(Locale.US, "%.0f km/h", mx * 3.6f)
+        )
+        small.color = Palette.alpha(th.text, 0xE6)
+        stroke.color = th.accent
+        var ts = h * 0.24f
+        val inner = 4f * dp
+        val minGap = 6f * dp
+        small.textSize = ts
+        fun total(): Float = texts.sumOf { (ts + inner + small.measureText(it)).toDouble() }.toFloat() + 2f * minGap
+        var guard = 0
+        while (total() > w && guard++ < 6) {
+            ts *= w / total() * 0.98f
+            small.textSize = ts
+        }
+        val itemsW = texts.sumOf { (ts + inner + small.measureText(it)).toDouble() }.toFloat()
+        val gap = ((w - itemsW) / 2f).coerceAtLeast(minGap)
+        val f = small.fontMetrics
+        val cy = content.bottom - (f.descent - f.ascent) / 2f
+        var x = content.left
+        for ((i, t) in texts.withIndex()) {
+            drawIcon(c, i, x + ts / 2f, cy, ts)
+            x += ts + inner
+            drawText(c, t, x, cy - (f.ascent + f.descent) / 2f, small)
+            x += small.measureText(t) + gap
+        }
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> return true
+            MotionEvent.ACTION_UP -> {
+                onOpen?.invoke()
+                performClick()
+                return true
+            }
+        }
+        return super.onTouchEvent(e)
+    }
+
+    override fun performClick(): Boolean = super.performClick()
+}
