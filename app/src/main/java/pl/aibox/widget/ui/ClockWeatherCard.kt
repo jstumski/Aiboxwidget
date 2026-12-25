@@ -121,15 +121,15 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         val wt = th.weatherText
         val bold = th.bold
         val soft = th.style == 5
-        val face = if (bold) Typeface.DEFAULT_BOLD else light
+        val face = if (bold) Typeface.DEFAULT_BOLD else medium
         val faceSec = if (bold) Typeface.DEFAULT_BOLD else medium
         timePaint.color = wt; timePaint.typeface = face
         // Lekki tracking na dużym zegarze (bardziej nowoczesny wygląd)
         timePaint.letterSpacing = if (soft) 0.06f else 0.02f
         tempPaint.color = wt; tempPaint.typeface = face
         tempPaint.letterSpacing = if (soft) 0.03f else 0f
-        hiloPaint.color = Palette.alpha(wt, if (soft) 0xC0 else 0xE0); hiloPaint.typeface = faceSec
-        datePaint.color = Palette.alpha(wt, if (soft) 0xC8 else 0xE6); datePaint.typeface = faceSec
+        hiloPaint.color = Palette.alpha(wt, 0xFF); hiloPaint.typeface = faceSec
+        datePaint.color = Palette.alpha(wt, 0xFF); datePaint.typeface = faceSec
         infoPaint.color = wt; infoPaint.typeface = faceSec
         infoPaint.letterSpacing = 0f
         hiloPaint.letterSpacing = 0f

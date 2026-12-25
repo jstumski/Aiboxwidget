@@ -18,6 +18,7 @@ class Marquee(private val speedDp: Float = 36f, private val pauseMs: Float = 150
         if (o != null) {
             o.textSize = p.textSize
             o.typeface = p.typeface
+            o.letterSpacing = p.letterSpacing
             o.strokeWidth = p.textSize * 0.11f
             c.drawText(text, x, y, o)
         }

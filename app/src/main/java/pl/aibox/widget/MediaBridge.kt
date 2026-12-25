@@ -302,6 +302,10 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
             bmp = it.bmp; srcLabel = "iTunes"
             title = it.track; artist = it.artist
         }
+        if (Regex("^[A-Z0-9]+(_[A-Z0-9]+)+$").matches(title.trim())) {
+            title = if (artist.isNotBlank() && !artist.contains(" - ")) artist else appLabel(c.packageName)
+            artist = ""
+        }
         card.station = station
         if (title.isBlank()) title = appLabel(c.packageName)
         card.coverSource = srcLabel

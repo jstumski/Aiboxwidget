@@ -99,7 +99,7 @@ object Themes {
     var outline = true
 
     /** Nieprzezroczystość dolnego paska playera (0-255). */
-    var panelAlpha = 0x78
+    var panelAlpha = 0xB0
 
     fun setPanelAlpha(ctx: Context, v: Int) {
         panelAlpha = v.coerceIn(40, 240)
@@ -121,7 +121,7 @@ object Themes {
 
     fun load(ctx: Context) {
         outline = ctx.getSharedPreferences("cache", Context.MODE_PRIVATE).getBoolean("outline", true)
-        panelAlpha = ctx.getSharedPreferences("cache", Context.MODE_PRIVATE).getInt("panel_alpha", 0x78)
+        panelAlpha = ctx.getSharedPreferences("cache", Context.MODE_PRIVATE).getInt("panel_alpha", 0xB0)
         coverDim = ctx.getSharedPreferences("cache", Context.MODE_PRIVATE).getInt("cover_dim", 20)
         val id = ctx.getSharedPreferences("cache", Context.MODE_PRIVATE).getString("theme", "glass")
         current = all.firstOrNull { it.id == id } ?: all[0]

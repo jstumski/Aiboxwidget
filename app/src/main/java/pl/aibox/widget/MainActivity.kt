@@ -75,8 +75,21 @@ class MainActivity : Activity(), LocationListener {
     private var weatherNext = 0L
     private var addrNext = 0L
 
+    private var tripIdle = false
+
+    private fun adaptTrip() {
+        val idle = !TripState.active && TripState.lastDist <= 0.0
+        val tc = cards["trip"] ?: return
+        if (idle == tripIdle || tc.parent == null) return
+        tripIdle = idle
+        val lp = tc.layoutParams as? LinearLayout.LayoutParams ?: return
+        lp.weight = if (idle) 0.07f else Modules.effective("trip")
+        tc.layoutParams = lp
+    }
+
     private val tick = object : Runnable {
         override fun run() {
+            adaptTrip()
             update()
             ui.postDelayed(this, 20_000L)
         }
@@ -143,6 +156,8 @@ class MainActivity : Activity(), LocationListener {
                 bottomMargin = gap / 2
             })
         }
+        tripIdle = false
+        adaptTrip()
         root.requestLayout()
     }
 
@@ -251,6 +266,7 @@ class MainActivity : Activity(), LocationListener {
     }
 
     override fun onLocationChanged(loc: Location) {
+        adaptTrip()
         if (loc.hasBearing() && loc.hasSpeed() && loc.speed > 1.5f) addressCard.setBearing(loc.bearing)
         val lf = lastFix
         // słaby fix z sieci nie nadpisuje świeżego GPS-u

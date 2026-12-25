@@ -109,6 +109,7 @@ abstract class NeonCard(
         outlineFor(p)?.let {
             it.textSize = p.textSize
             it.typeface = p.typeface
+            it.letterSpacing = p.letterSpacing
             val soft = Themes.current.style == 5
             it.strokeWidth = minOf(p.textSize * (if (soft) 0.055f else 0.09f), if (soft) 1.4f * dp else 2.2f * dp)
             c.drawText(text, x, y, it)
