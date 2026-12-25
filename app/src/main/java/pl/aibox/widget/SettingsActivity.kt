@@ -203,10 +203,10 @@ class SettingsActivity : Activity() {
         })
 
         add(header("Odtwarzacz audio"))
-        add(link("Wygląd odtwarzacza", listOf("A · pasek na dole", "B · z lewej + stacja", "C · okładka i panel")[prefs.getInt("player_variant", 0).coerceIn(0, 2)]) {
+        add(link("Wygląd odtwarzacza", listOf("A · pasek na dole", "B · z lewej + stacja", "C · okładka i panel")[prefs.getInt("player_variant", 1).coerceIn(0, 2)]) {
             AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle("Wygląd odtwarzacza")
-                .setSingleChoiceItems(listOf("A · pasek na dole", "B · z lewej + stacja", "C · okładka i panel").toTypedArray(), prefs.getInt("player_variant", 0).coerceIn(0, 2)) { d, which ->
+                .setSingleChoiceItems(listOf("A · pasek na dole", "B · z lewej + stacja", "C · okładka i panel").toTypedArray(), prefs.getInt("player_variant", 1).coerceIn(0, 2)) { d, which ->
                     prefs.edit().putInt("player_variant", which).apply()
                     d.dismiss()
                     build()

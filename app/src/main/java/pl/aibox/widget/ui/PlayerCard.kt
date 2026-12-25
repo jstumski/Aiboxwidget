@@ -129,7 +129,7 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
     private fun stationStrip(): String =
         if (variant() != 1 && station.isNotBlank() && station != title && station != artist) station else ""
 
-    private fun variant() = context.getSharedPreferences("cache", android.content.Context.MODE_PRIVATE).getInt("player_variant", 0)
+    private fun variant() = context.getSharedPreferences("cache", android.content.Context.MODE_PRIVATE).getInt("player_variant", 1)
     private val stPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
 
     private val srcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
