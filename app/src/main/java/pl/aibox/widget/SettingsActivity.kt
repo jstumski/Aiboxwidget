@@ -223,6 +223,11 @@ class SettingsActivity : Activity() {
         }, {
             Themes.setPanelAlpha(this, Themes.panelAlpha + 25); build()
         }))
+        add(stepper("Przyciemnienie okładki", Themes.coverDim.toString() + "%", {
+            Themes.setCoverDim(this, Themes.coverDim - 5); build()
+        }, {
+            Themes.setCoverDim(this, Themes.coverDim + 5); build()
+        }))
         add(link("Aplikacja audio", appLabel(prefs.getString("pref_pkg", "") ?: "")) { pickApp() })
 
         add(header("Rejestrator tras"))

@@ -106,6 +106,14 @@ object Themes {
         ctx.getSharedPreferences("cache", Context.MODE_PRIVATE).edit().putInt("panel_alpha", panelAlpha).apply()
     }
 
+    /** Przyciemnienie okładki w % (0-80). */
+    var coverDim = 20
+
+    fun setCoverDim(ctx: Context, v: Int) {
+        coverDim = v.coerceIn(0, 80)
+        ctx.getSharedPreferences("cache", Context.MODE_PRIVATE).edit().putInt("cover_dim", coverDim).apply()
+    }
+
     fun setOutline(ctx: Context, on: Boolean) {
         outline = on
         ctx.getSharedPreferences("cache", Context.MODE_PRIVATE).edit().putBoolean("outline", on).apply()
@@ -114,6 +122,7 @@ object Themes {
     fun load(ctx: Context) {
         outline = ctx.getSharedPreferences("cache", Context.MODE_PRIVATE).getBoolean("outline", true)
         panelAlpha = ctx.getSharedPreferences("cache", Context.MODE_PRIVATE).getInt("panel_alpha", 0x78)
+        coverDim = ctx.getSharedPreferences("cache", Context.MODE_PRIVATE).getInt("cover_dim", 20)
         val id = ctx.getSharedPreferences("cache", Context.MODE_PRIVATE).getString("theme", "glass")
         current = all.firstOrNull { it.id == id } ?: all[0]
     }
