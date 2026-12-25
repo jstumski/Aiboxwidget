@@ -404,3 +404,46 @@ class AltChartView(ctx: Context) : View(ctx) {
         c.drawText(lo.toInt().toString() + "–" + hi.toInt() + " m n.p.m.", pad + 4f * dp, pad + text.textSize, text)
     }
 }
+
+/** Miniatura trasy do listy: linia w kolorach prędkości na ciemnym tle. */
+class MiniRouteView(ctx: Context) : View(ctx) {
+    var pts: List<Pt> = emptyList()
+        set(v) { field = v; invalidate() }
+
+    private val dp = resources.displayMetrics.density
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000 }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 2.5f * dp
+    }
+
+    override fun onDraw(c: Canvas) {
+        c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 8f * dp, 8f * dp, bg)
+        val n = pts.size
+        if (n < 2) return
+        var minX = Double.MAX_VALUE; var maxX = -Double.MAX_VALUE; var minY = Double.MAX_VALUE; var maxY = -Double.MAX_VALUE
+        val xs = DoubleArray(n)
+        val ys = DoubleArray(n)
+        for (i in 0 until n) {
+            xs[i] = (pts[i].lon + 180.0) / 360.0
+            val r = Math.toRadians(pts[i].lat.coerceIn(-85.0, 85.0))
+            ys[i] = (1.0 - ln(tan(r) + 1.0 / cos(r)) / PI) / 2.0
+            minX = min(minX, xs[i]); maxX = max(maxX, xs[i]); minY = min(minY, ys[i]); maxY = max(maxY, ys[i])
+        }
+        val pad = 6f * dp
+        val sc = min((width - 2 * pad) / max(maxX - minX, 1e-9), (height - 2 * pad) / max(maxY - minY, 1e-9))
+        val ox = (width - (maxX - minX) * sc) / 2.0
+        val oy = (height - (maxY - minY) * sc) / 2.0
+        var mx = 1f
+        for (p in pts) mx = max(mx, p.spd)
+        for (i in 0 until n - 1) {
+            val frac = (pts[i + 1].spd / mx).coerceIn(0f, 1f)
+            line.color = Color.HSVToColor(floatArrayOf(120f * (1f - frac), 0.85f, 0.9f))
+            c.drawLine(
+                (ox + (xs[i] - minX) * sc).toFloat(), (oy + (ys[i] - minY) * sc).toFloat(),
+                (ox + (xs[i + 1] - minX) * sc).toFloat(), (oy + (ys[i + 1] - minY) * sc).toFloat(), line
+            )
+        }
+    }
+}
