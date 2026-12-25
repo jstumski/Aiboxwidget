@@ -228,6 +228,9 @@ class SettingsActivity : Activity() {
         }, {
             Themes.setCoverDim(this, Themes.coverDim + 5); build()
         }))
+        add(toggle("Oddychająca poświata okładki", prefs.getBoolean("cover_pulse", true)) {
+            prefs.edit().putBoolean("cover_pulse", it).apply()
+        })
         add(toggle("Pokazuj nazwę stacji", prefs.getBoolean("show_station", false)) {
             prefs.edit().putBoolean("show_station", it).apply()
         })

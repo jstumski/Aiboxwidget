@@ -128,6 +128,10 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
         }
 
     private val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pulsePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val pulseRect = android.graphics.RectF()
+    private var pulseColor = 0xFFFFFFFF.toInt()
+    private fun pulseOn() = context.getSharedPreferences("cache", android.content.Context.MODE_PRIVATE).getBoolean("cover_pulse", true)
     private fun stationStrip(): String =
         if (showStation() && variant() != 1 && station.isNotBlank() && station != title && station != artist) station else ""
 
@@ -236,6 +240,14 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
             coverPaint.shader = null
             return
         }
+        try {
+            val px = Bitmap.createScaledBitmap(b, 1, 1, true).getPixel(0, 0)
+            val hsv = FloatArray(3)
+            android.graphics.Color.colorToHSV(px, hsv)
+            hsv[1] = (hsv[1] * 1.1f).coerceAtMost(1f)
+            hsv[2] = maxOf(hsv[2], 0.85f)
+            pulseColor = android.graphics.Color.HSVToColor(hsv)
+        } catch (_: Exception) { pulseColor = 0xFFFFFFFF.toInt() }
         val sh = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         val scale = maxOf(card.width() / b.width, card.height() / b.height)
         val m = Matrix()
@@ -282,6 +294,22 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
             path.addRoundRect(card, radius, radius, Path.Direction.CW)
             c.clipPath(path)
             c.drawRect(card.left, panelTop, card.right, card.bottom, panelPaint)
+            if (playing && pulseOn()) {
+                val ph = (System.currentTimeMillis() % 3200L) / 3200.0
+                val pv = ((1.0 - Math.cos(2.0 * Math.PI * ph)) / 2.0).toFloat()
+                val col = pulseColor and 0x00FFFFFF
+                var sw = 7f * dp
+                var al = 0.06f + 0.28f * pv
+                for (i in 0..1) {
+                    pulsePaint.strokeWidth = sw
+                    pulsePaint.color = ((al * 255).toInt().coerceIn(0, 255) shl 24) or col
+                    pulseRect.set(card.left + sw / 2f, card.top + sw / 2f, card.right - sw / 2f, card.bottom - sw / 2f)
+                    c.drawRoundRect(pulseRect, maxOf(radius - sw / 2f, 0f), maxOf(radius - sw / 2f, 0f), pulsePaint)
+                    sw = 3f * dp
+                    al = 0.18f + 0.45f * pv
+                }
+                postInvalidateDelayed(33)
+            }
             c.restore()
         } else {
             placeholder.color = th.playerBg
