@@ -119,6 +119,15 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
 
     /** Nazwa stacji / źródła (gdy tytuł i wykonawca zostały rozpoznane osobno). */
     var station: String = ""
+        set(v) {
+            if (field == v) return
+            field = v
+            if (card.width() > 0f) { onContentLayout(); postInvalidateOnAnimation() }
+        }
+
+    private val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private fun stationStrip(): String =
+        if (variant() != 1 && station.isNotBlank() && station != title && station != artist) station else ""
 
     private fun variant() = context.getSharedPreferences("cache", android.content.Context.MODE_PRIVATE).getInt("player_variant", 0)
     private val stPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
@@ -148,7 +157,7 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
         ctrlCy = card.bottom - 10f * dp - u * 0.75f
         textX = card.left + pad
         textW = card.width() - 2f * pad
-        artistBottom = card.bottom - 9f * dp
+        artistBottom = card.bottom - 9f * dp - (if (stationStrip().isNotEmpty()) 15f * dp else 0f)
         // pasek z metadanymi: od góry tytułu do dołu karty
         panelTop = (artistBottom - h * 0.095f * 1.3f - 2f * dp - h * 0.115f * 1.3f - 10f * dp)
             .coerceIn(card.top + h * 0.3f, card.bottom)
@@ -322,6 +331,16 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
             val sf2 = stPaint.fontMetrics
             drawText(c, station, textX + textW, artistBottom - sf2.descent - h * 0.04f, stPaint)
             tw = textW - sw - 8f * dp
+        }
+        val strip = stationStrip()
+        if (strip.isNotEmpty()) {
+            stripPaint.textSize = 11f * sp
+            stripPaint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            stripPaint.color = if (lightBg) 0xCC101010.toInt() else 0xCCFFFFFF.toInt()
+            val sw = minOf(stripPaint.measureText(strip), tw)
+            val sfm = stripPaint.fontMetrics
+            val txt = if (stripPaint.measureText(strip) > tw) android.text.TextUtils.ellipsize(strip, android.text.TextPaint(stripPaint), tw, android.text.TextUtils.TruncateAt.END).toString() else strip
+            drawText(c, txt, textX, card.bottom - 8f * dp - sfm.descent, stripPaint)
         }
         var artistTop = artistBottom
         if (artistShown.isNotBlank()) {

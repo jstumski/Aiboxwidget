@@ -303,7 +303,8 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
             title = it.track; artist = it.artist
         }
         if (Regex("^[A-Z0-9]+(_[A-Z0-9]+)+$").matches(title.trim())) {
-            title = if (artist.isNotBlank() && !artist.contains(" - ")) artist else appLabel(c.packageName)
+            if (artist.isNotBlank() && !artist.contains(" - ")) station = artist
+            title = "Na antenie"
             artist = ""
         }
         card.station = station
