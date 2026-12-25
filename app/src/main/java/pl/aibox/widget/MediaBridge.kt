@@ -296,17 +296,21 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
                 }
             }
         }
-        var station = ""
+        val origArtist = artist
+        val origTitle = title
         trackCoverFor(artist, title, bmp)?.let {
-            if (artist.isNotBlank() && !artist.contains(" - ")) station = artist
             bmp = it.bmp; srcLabel = "iTunes"
             title = it.track; artist = it.artist
         }
-        if (Regex("^[A-Z0-9]+(_[A-Z0-9]+)+$").matches(title.trim())) {
-            if (artist.isNotBlank() && !artist.contains(" - ")) station = artist
-            title = "Na antenie"
-            artist = ""
-        }
+        val junk = Regex("^[A-Z0-9]+(_[A-Z0-9]+)+$").matches(title.trim())
+        if (junk) { title = "Na antenie"; artist = "" }
+        val stationCands = listOf(
+            c.queueTitle?.toString().orEmpty(),
+            text(m, MediaMetadata.METADATA_KEY_ALBUM),
+            text(m, MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION),
+            origArtist, origTitle
+        )
+        val station = pickStation(stationCands, title, artist)
         card.station = station
         if (title.isBlank()) title = appLabel(c.packageName)
         card.coverSource = srcLabel
@@ -433,13 +437,30 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
         return null
     }
 
+    private fun nrm(x: String) = x.lowercase().filter { it.isLetterOrDigit() }
+
+    /** Nazwa stacji: pierwszy kandydat różny od tytułu i wykonawcy (bez separatora " - ", nie techniczny). */
+    private fun pickStation(cands: List<String>, title: String, artist: String): String {
+        val t = nrm(title)
+        val a = nrm(artist)
+        for (x in cands) {
+            val v = x.trim()
+            if (v.isBlank() || v.contains(" - ") || Regex("^[A-Z0-9]+(_[A-Z0-9]+)+$").matches(v)) continue
+            val n = nrm(v)
+            if (n.isEmpty() || n == t || n == a) continue
+            if (t.contains(n) || a.contains(n) || n.contains(t) && t.isNotEmpty() || n.contains(a) && a.isNotEmpty()) continue
+            return v
+        }
+        return ""
+    }
+
     private fun renderFallback() {
         val ns = notificationSource()
         noteSrc = ns
         if (ns != null) {
             val tc = trackCoverFor(ns.text, ns.title, ns.icon)
             card.coverSource = if (tc != null) "iTunes" else if (ns.icon == null) "" else if (looksLikeLogo(ns.icon!!)) "logo stacji" else "powiadomienie"
-            card.station = if (tc != null && ns.text.isNotBlank() && !ns.text.contains(" - ")) ns.text else ""
+            card.station = if (tc != null) pickStation(listOf(ns.text, ns.title), tc.track, tc.artist) else ""
             card.show(
                 tc?.track ?: ns.title.ifBlank { appLabel(ns.pkg) }, tc?.artist ?: ns.text, tc?.bmp ?: ns.icon, ns.playing,
                 ns.prev != null, ns.next != null
