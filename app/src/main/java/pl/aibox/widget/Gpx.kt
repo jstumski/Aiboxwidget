@@ -34,14 +34,23 @@ object Gpx {
     fun fileName(t: Trip): String =
         "trasa_" + SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date(t.start)) + ".gpx"
 
-    /** Zapis do Pobrane/GPX (Android 10+ bez dodatkowych uprawnień). */
-    fun export(ctx: Context, t: Trip, pts: List<Pt>): Boolean = try {
-        val bytes = build(t, pts).toByteArray(Charsets.UTF_8)
+    fun buildCsv(pts: List<Pt>): String {
+        val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val sb = StringBuilder(pts.size * 60 + 100)
+        sb.append("czas,szerokosc,dlugosc,wysokosc_m,predkosc_kmh\n")
+        for (p in pts) {
+            sb.append(String.format(Locale.US, "%s,%.6f,%.6f,%.1f,%.1f\n", iso.format(Date(p.t)), p.lat, p.lon, p.alt, p.spd * 3.6f))
+        }
+        return sb.toString()
+    }
+
+    /** Zapis do Pobrane/<folder> (Android 10+ bez dodatkowych uprawnień). */
+    private fun save(ctx: Context, folder: String, name: String, mime: String, bytes: ByteArray): Boolean = try {
         if (Build.VERSION.SDK_INT >= 29) {
             val cv = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName(t))
-                put(MediaStore.MediaColumns.MIME_TYPE, "application/gpx+xml")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/GPX")
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + folder)
             }
             val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
             if (uri == null) false
@@ -50,12 +59,18 @@ object Gpx {
                 true
             }
         } else {
-            val dir = File(ctx.getExternalFilesDir(null), "GPX")
+            val dir = File(ctx.getExternalFilesDir(null), folder)
             dir.mkdirs()
-            File(dir, fileName(t)).writeBytes(bytes)
+            File(dir, name).writeBytes(bytes)
             true
         }
     } catch (_: Exception) {
         false
     }
+
+    fun export(ctx: Context, t: Trip, pts: List<Pt>): Boolean =
+        save(ctx, "GPX", fileName(t), "application/gpx+xml", build(t, pts).toByteArray(Charsets.UTF_8))
+
+    fun exportCsv(ctx: Context, t: Trip, pts: List<Pt>): Boolean =
+        save(ctx, "GPX", fileName(t).removeSuffix(".gpx") + ".csv", "text/csv", buildCsv(pts).toByteArray(Charsets.UTF_8))
 }

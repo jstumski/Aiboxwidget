@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
+import pl.aibox.widget.ui.AltChartView
 import pl.aibox.widget.ui.SpeedChartView
 import pl.aibox.widget.ui.Themes
 import pl.aibox.widget.ui.TrackView
@@ -78,19 +79,52 @@ class TripsActivity : Activity() {
 
     private fun sum(trips: List<Trip>, since: Long) = trips.filter { it.start >= since }.sumOf { it.dist }
 
+    private fun actionBtn(label: String, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setOnClickListener { onClick() }
+    }
+
+    private fun showStats(trips: List<Trip>) {
+        if (trips.isEmpty()) return
+        val dist = trips.sumOf { it.dist }
+        val mv = trips.sumOf { it.moving }
+        val tot = trips.sumOf { it.durationMs }
+        val avg = if (mv > 0) dist / (mv / 1000.0) * 3.6 else 0.0
+        val longest = trips.maxByOrNull { it.dist }!!
+        val longestT = trips.maxByOrNull { it.durationMs }!!
+        val top = trips.maxByOrNull { it.maxs }!!
+        val msg = "Liczba tras: " + trips.size +
+            "\nRazem: " + fmtKm(dist) +
+            "\nCzas jazdy: " + fmtDur(mv) + " (łącznie " + fmtDur(tot) + ")" +
+            "\nŚrednia prędkość: " + String.format(Locale.US, "%.0f", avg) + " km/h" +
+            "\nŚrednia trasa: " + fmtKm(dist / trips.size) +
+            "\nNajdłuższa trasa: " + fmtKm(longest.dist) + " (" + fmt.format(Date(longest.start)) + ")" +
+            "\nNajdłuższa jazda: " + fmtDur(longestT.durationMs) + " (" + fmt.format(Date(longestT.start)) + ")" +
+            "\nRekord prędkości: " + String.format(Locale.US, "%.0f", top.maxs * 3.6f) + " km/h (" + fmt.format(Date(top.start)) + ")"
+        AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle("Statystyki")
+            .setMessage(msg)
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
     private fun showList() {
         detail = null
         val t = Themes.current
         back.text = "✕ Zamknij"
         val trips = db.trips()
-        val cal = Calendar.getInstance().apply {
+        val cal = Calendar.getInstance(Locale("pl", "PL")).apply {
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }
         val day = cal.timeInMillis
+        cal.set(Calendar.DAY_OF_WEEK, cal.firstDayOfWeek)
+        val week = cal.timeInMillis
         cal.set(Calendar.DAY_OF_MONTH, 1)
         val month = cal.timeInMillis
-        heading.text = "Dziś " + fmtKm(sum(trips, day)) + " · miesiąc " + fmtKm(sum(trips, month)) +
-            " · razem " + fmtKm(sum(trips, 0L))
+        heading.textSize = 15f
+        heading.text = "Dziś " + fmtKm(sum(trips, day)) + " · tydzień " + fmtKm(sum(trips, week)) +
+            "\nmiesiąc " + fmtKm(sum(trips, month)) + " · razem " + fmtKm(sum(trips, 0L))
 
         body.removeAllViews()
         if (trips.isEmpty()) {
@@ -102,6 +136,27 @@ class TripsActivity : Activity() {
             })
             return
         }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(actionBtn("Statystyki") { showStats(trips) }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(actionBtn("Eksport wszystkich") {
+            Toast.makeText(this, "Eksportuję…", Toast.LENGTH_SHORT).show()
+            Thread {
+                var ok = 0
+                for (tr in trips) if (Gpx.export(this, tr, db.points(tr.id))) ok++
+                runOnUiThread {
+                    Toast.makeText(this, "Zapisano $ok z " + trips.size + " w Pobrane/GPX", Toast.LENGTH_LONG).show()
+                }
+            }.start()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(actionBtn("Usuń wszystkie") {
+            AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setMessage("Usunąć wszystkie zapisane trasy (" + trips.size + ")? Tego nie da się cofnąć.")
+                .setPositiveButton("Usuń") { _, _ -> db.deleteAll(); showList() }
+                .setNegativeButton("Anuluj", null)
+                .show()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        col.addView(row, LinearLayout.LayoutParams(-1, -2))
         val lv = ListView(this)
         lv.divider = ColorDrawable(0x22FFFFFF)
         lv.dividerHeight = 1
@@ -122,65 +177,80 @@ class TripsActivity : Activity() {
             }
         }
         lv.setOnItemClickListener { _, _, i, _ -> showDetail(trips[i]) }
-        body.addView(lv, FrameLayout.LayoutParams(-1, -1))
+        col.addView(lv, LinearLayout.LayoutParams(-1, 0, 1f))
+        body.addView(col, FrameLayout.LayoutParams(-1, -1))
     }
 
     private fun showDetail(tr: Trip) {
         detail = tr
         val t = Themes.current
         back.text = "‹ Lista"
+        heading.textSize = 18f
         heading.text = fmt.format(Date(tr.start))
         body.removeAllViews()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(TextView(this).apply {
-            textSize = 17f
+        val info = TextView(this).apply {
+            textSize = 15f
             setTextColor(t.text)
             setPadding(px(8), px(4), px(8), px(4))
             text = fmtKm(tr.dist) + " · jazda " + fmtDur(tr.moving) + " · łącznie " + fmtDur(tr.durationMs) +
                 "\nśr. " + String.format(Locale.US, "%.0f", tr.avgKmh) + " km/h · max " +
                 String.format(Locale.US, "%.0f", tr.maxs * 3.6f) + " km/h"
-        })
+        }
+        col.addView(info)
         val track = TrackView(this)
         val chart = SpeedChartView(this)
+        val alt = AltChartView(this)
         col.addView(track, LinearLayout.LayoutParams(-1, 0, 3f))
-        col.addView(chart, LinearLayout.LayoutParams(-1, 0, 1.2f))
+        col.addView(chart, LinearLayout.LayoutParams(-1, 0, 1f))
+        col.addView(alt, LinearLayout.LayoutParams(-1, 0, 1f))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val export = Button(this).apply {
-            text = "Eksportuj GPX"
-            setOnClickListener {
-                Thread {
-                    val ok = Gpx.export(this@TripsActivity, tr, db.points(tr.id))
-                    runOnUiThread {
-                        Toast.makeText(
-                            this@TripsActivity,
-                            if (ok) "Zapisano: Pobrane/GPX" else "Nie udało się zapisać",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }.start()
-            }
+        fun exportBtn(label: String, csv: Boolean) = actionBtn(label) {
+            Thread {
+                val pts = db.points(tr.id)
+                val ok = if (csv) Gpx.exportCsv(this@TripsActivity, tr, pts) else Gpx.export(this@TripsActivity, tr, pts)
+                runOnUiThread {
+                    Toast.makeText(
+                        this@TripsActivity,
+                        if (ok) "Zapisano: Pobrane/GPX" else "Nie udało się zapisać",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }.start()
         }
-        val del = Button(this).apply {
-            text = "Usuń"
-            setOnClickListener {
-                AlertDialog.Builder(this@TripsActivity, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                    .setMessage("Usunąć tę trasę?")
-                    .setPositiveButton("Usuń") { _, _ -> db.delete(tr.id); showList() }
-                    .setNegativeButton("Anuluj", null)
-                    .show()
-            }
-        }
-        row.addView(export, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(del, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(exportBtn("GPX", false), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(exportBtn("CSV", true), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(actionBtn("Usuń") {
+            AlertDialog.Builder(this@TripsActivity, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setMessage("Usunąć tę trasę?")
+                .setPositiveButton("Usuń") { _, _ -> db.delete(tr.id); showList() }
+                .setNegativeButton("Anuluj", null)
+                .show()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(row, LinearLayout.LayoutParams(-1, -2))
         body.addView(col, FrameLayout.LayoutParams(-1, -1))
         Thread {
             val pts = db.points(tr.id)
+            val ex = TripStats.of(pts)
+            val base = info.text.toString()
+            val extra = "\nprzewyższenie +" + ex.gain.toInt() + " m / −" + ex.loss.toInt() + " m" +
+                " · postoje " + ex.stops + " (" + fmtDur(ex.stoppedMs) + ")"
             runOnUiThread {
                 if (detail?.id == tr.id) {
                     track.pts = pts
                     chart.pts = pts
+                    alt.pts = pts
+                    info.text = base + extra
                 }
+            }
+            if (pts.size >= 2) {
+                try {
+                    val a = Api.address(this, pts.first().lat, pts.first().lon)
+                    val b = Api.address(this, pts.last().lat, pts.last().lon)
+                    fun f(x: AddressData) = listOf(x.street, x.city).filter { it.isNotBlank() }.joinToString(", ")
+                    val route = "\n" + f(a) + " → " + f(b)
+                    runOnUiThread { if (detail?.id == tr.id) info.text = base + extra + route }
+                } catch (_: Exception) {}
             }
         }.start()
     }

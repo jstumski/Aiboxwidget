@@ -91,6 +91,16 @@ class TripDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "trips.db"
         writableDatabase.delete("trips", "id=?", arrayOf(id.toString()))
     }
 
+    fun deleteAll() {
+        writableDatabase.delete("pts", "trip IN (SELECT id FROM trips WHERE end>0)", null)
+        writableDatabase.delete("trips", "end>0", null)
+    }
+
+    fun deleteOlder(before: Long) {
+        writableDatabase.delete("pts", "trip IN (SELECT id FROM trips WHERE end>0 AND start<?)", arrayOf(before.toString()))
+        writableDatabase.delete("trips", "end>0 AND start<?", arrayOf(before.toString()))
+    }
+
     fun trips(): List<Trip> {
         val out = ArrayList<Trip>()
         readableDatabase.rawQuery(
@@ -138,5 +148,43 @@ class TripDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "trips.db"
             }
             if (d < 300.0) delete(id) else finish(id, pts.last().t, d, mv, mx)
         }
+    }
+}
+
+class TripExtra(val gain: Double, val loss: Double, val minAlt: Double, val maxAlt: Double, val stops: Int, val stoppedMs: Long)
+
+object TripStats {
+    fun of(pts: List<Pt>): TripExtra {
+        val n = pts.size
+        var gain = 0.0
+        var loss = 0.0
+        var mn = Double.MAX_VALUE
+        var mx = -Double.MAX_VALUE
+        if (n > 0 && pts.any { it.alt != 0.0 }) {
+            var ref = Double.NaN
+            for (i in 0 until n) {
+                var sum = 0.0
+                var c = 0
+                for (k in maxOf(0, i - 2)..minOf(n - 1, i + 2)) { sum += pts[k].alt; c++ }
+                val a = sum / c
+                if (a < mn) mn = a
+                if (a > mx) mx = a
+                if (ref.isNaN()) { ref = a; continue }
+                if (a - ref >= 3.0) { gain += a - ref; ref = a }
+                else if (ref - a >= 3.0) { loss += ref - a; ref = a }
+            }
+        } else { mn = 0.0; mx = 0.0 }
+        var stops = 0
+        var stopped = 0L
+        var st = -1L
+        for (p in pts) {
+            if (p.spd < 0.6f) { if (st < 0) st = p.t }
+            else if (st >= 0) {
+                val d = p.t - st
+                if (d >= 60_000L) { stops++; stopped += d }
+                st = -1L
+            }
+        }
+        return TripExtra(gain, loss, if (mn == Double.MAX_VALUE) 0.0 else mn, if (mx == -Double.MAX_VALUE) 0.0 else mx, stops, stopped)
     }
 }

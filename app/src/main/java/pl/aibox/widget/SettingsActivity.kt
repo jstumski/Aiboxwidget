@@ -251,6 +251,23 @@ class SettingsActivity : Activity() {
                     build()
                 }.show()
         })
+        fun ps(k: String, d: Int) = prefs.getInt(k, d)
+        fun pset(k: String, v: Int) { prefs.edit().putInt(k, v).apply(); build() }
+        val sk = ps("lg_start_kmh", 5)
+        add(stepper("Start nagrywania od prędkości", "$sk km/h", { pset("lg_start_kmh", (sk - 1).coerceAtLeast(3)) }, { pset("lg_start_kmh", (sk + 1).coerceAtMost(30)) }))
+        val sm = ps("lg_stop_min", 5)
+        add(stepper("Koniec trasy po postoju", "$sm min", { pset("lg_stop_min", (sm - 1).coerceAtLeast(1)) }, { pset("lg_stop_min", (sm + 1).coerceAtMost(30)) }))
+        val lim = ps("lg_limit", 0)
+        add(stepper("Sygnał po przekroczeniu prędkości", if (lim == 0) "wył." else "$lim km/h",
+            { pset("lg_limit", if (lim <= 30) 0 else lim - 10) },
+            { pset("lg_limit", if (lim == 0) 60 else (lim + 10).coerceAtMost(200)) }))
+        val br = ps("lg_break_min", 0)
+        add(stepper("Przypomnienie o przerwie co", if (br == 0) "wył." else (br / 60).toString() + "h" + (if (br % 60 != 0) " 30" else ""),
+            { pset("lg_break_min", (br - 30).coerceAtLeast(0)) }, { pset("lg_break_min", (br + 30).coerceAtMost(360)) }))
+        add(toggle("Zapisuj też CSV (obok GPX)", prefs.getBoolean("lg_csv", false)) { prefs.edit().putBoolean("lg_csv", it).apply() })
+        val kd = ps("lg_keep_days", 0)
+        add(stepper("Usuwaj trasy starsze niż", if (kd == 0) "nigdy" else "$kd dni",
+            { pset("lg_keep_days", (kd - 30).coerceAtLeast(0)) }, { pset("lg_keep_days", (kd + 30).coerceAtMost(730)) }))
         add(link("Lista zapisanych tras", "") { startActivity(Intent(this, TripsActivity::class.java)) })
         add(tv("Moduł \"Trasa\" włączysz w sekcji Moduły.", 13f, muted).apply { setPadding(dp(4), dp(2), 0, dp(24)) })
 

@@ -17,6 +17,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.media.AudioManager
+import android.media.ToneGenerator
 
 /** Rejestrator tras: sam zaczyna przejazd po ruszeniu i kończy po 5 minutach postoju (zapis do GPX). */
 class LoggerService : Service(), LocationListener {
@@ -53,10 +55,52 @@ class LoggerService : Service(), LocationListener {
     private var startT = 0L
     private var lastMoveT = 0L
     private var fast = 0
+    private var lastStored: Location? = null
+    private var lastStoreT = 0L
+    private var lastBeepT = 0L
+    private var nextBreak = 0L
+    private val sp by lazy { getSharedPreferences("cache", MODE_PRIVATE) }
+    private fun startSpeed() = sp.getInt("lg_start_kmh", 5).coerceIn(3, 30) / 3.6f
+    private fun stopMs() = sp.getInt("lg_stop_min", 5).coerceIn(1, 30) * 60_000L
+
+    private fun note(text: String) = Notification.Builder(this, CHANNEL)
+        .setContentTitle("Rejestrator tras")
+        .setContentText(text)
+        .setSmallIcon(applicationInfo.icon)
+        .setOngoing(true)
+        .build()
+
+    private fun beep(tone: Int) {
+        try {
+            val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+            tg.startTone(tone, 700)
+            ui.postDelayed({ try { tg.release() } catch (_: Exception) {} }, 1200L)
+        } catch (_: Exception) {}
+    }
+
+    private fun alerts(spd: Float, now: Long) {
+        val lim = sp.getInt("lg_limit", 0)
+        if (lim > 0 && spd * 3.6f > lim && now - lastBeepT > 20_000L) {
+            lastBeepT = now
+            beep(ToneGenerator.TONE_PROP_BEEP2)
+        }
+        val br = sp.getInt("lg_break_min", 0)
+        if (br > 0) {
+            if (nextBreak <= 0L) nextBreak = br * 60_000L
+            if (moving >= nextBreak) {
+                nextBreak += br * 60_000L
+                beep(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD)
+                try {
+                    (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+                        .notify(1, note("Zrób przerwę: jedziesz od " + fmtDur(moving)))
+                } catch (_: Exception) {}
+            }
+        }
+    }
 
     private val watchdog = object : Runnable {
         override fun run() {
-            if (tripId >= 0 && System.currentTimeMillis() - lastMoveT > STOP_MS) finishTrip()
+            if (tripId >= 0 && System.currentTimeMillis() - lastMoveT > stopMs()) finishTrip()
             ui.postDelayed(this, 30_000L)
         }
     }
@@ -64,15 +108,16 @@ class LoggerService : Service(), LocationListener {
     override fun onCreate() {
         super.onCreate()
         db = TripDb(this)
-        dbIo.execute { try { db.repairOrphans() } catch (_: Exception) {} }
+        dbIo.execute {
+            try { db.repairOrphans() } catch (_: Exception) {}
+            try {
+                val days = sp.getInt("lg_keep_days", 0)
+                if (days > 0) db.deleteOlder(System.currentTimeMillis() - days * 86_400_000L)
+            } catch (_: Exception) {}
+        }
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Rejestrator tras", NotificationManager.IMPORTANCE_LOW))
-        val n = Notification.Builder(this, CHANNEL)
-            .setContentTitle("Rejestrator tras")
-            .setContentText("Nagrywa przejazdy do GPX")
-            .setSmallIcon(applicationInfo.icon)
-            .setOngoing(true)
-            .build()
+        val n = note("Nagrywa przejazdy do GPX")
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             else startForeground(1, n)
@@ -106,7 +151,7 @@ class LoggerService : Service(), LocationListener {
             else -> 0f
         }
         if (tripId < 0) {
-            if (spd > START_SPEED) {
+            if (spd > startSpeed()) {
                 fast++
                 if (fast >= 3) beginTrip(loc, spd, now)
             } else {
@@ -125,9 +170,17 @@ class LoggerService : Service(), LocationListener {
         }
         if (spd > MOVE_SPEED) lastMoveT = now
         if (spd > maxs && spd < 90f) maxs = spd
-        val pt = point(loc, spd, now)
-        val tid = tripId
-        dbIo.execute { try { db.addPoint(tid, pt) } catch (_: Exception) {} }
+        val ls = lastStored
+        val sinceS = now - lastStoreT
+        val keep = ls == null || (if (spd > MOVE_SPEED) (ls.distanceTo(loc) >= 5f || sinceS >= 10_000L) else sinceS >= 30_000L)
+        if (keep) {
+            val pt = point(loc, spd, now)
+            val tid = tripId
+            dbIo.execute { try { db.addPoint(tid, pt) } catch (_: Exception) {} }
+            lastStored = loc
+            lastStoreT = now
+        }
+        alerts(spd, now)
         TripState.pushSpeed(spd, now)
         TripState.speed = spd
         last = loc
@@ -145,6 +198,9 @@ class LoggerService : Service(), LocationListener {
         startT = now
         lastMoveT = now
         fast = 0
+        nextBreak = 0L
+        lastStored = loc
+        lastStoreT = now
         TripState.clearHist()
         val pt0 = point(loc, spd, now)
         val tid0 = tripId
@@ -176,7 +232,11 @@ class LoggerService : Service(), LocationListener {
             dbIo.execute {
                 try {
                     db.finish(id, endT, d, mv, mx)
-                    db.trips().firstOrNull { it.id == id }?.let { Gpx.export(applicationContext, it, db.points(id)) }
+                    db.trips().firstOrNull { it.id == id }?.let {
+                        val pts = db.points(id)
+                        Gpx.export(applicationContext, it, pts)
+                        if (sp.getBoolean("lg_csv", false)) Gpx.exportCsv(applicationContext, it, pts)
+                    }
                 } catch (_: Exception) {}
             }
             TripState.lastDist = d

@@ -196,3 +196,50 @@ class SpeedChartView(ctx: Context) : View(ctx) {
         c.drawText("max " + mx.toInt() + " km/h", pad + 4f * dp, pad + text.textSize, text)
     }
 }
+
+/** Wykres wysokości w czasie. */
+class AltChartView(ctx: Context) : View(ctx) {
+    var pts: List<Pt> = emptyList()
+        set(v) { field = v; invalidate() }
+
+    private val dp = resources.displayMetrics.density
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFB300 }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * dp
+        color = 0xFFFFB300.toInt()
+    }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xCCFFFFFF.toInt()
+        textSize = 12f * dp
+    }
+    private val path = Path()
+    private val area = Path()
+
+    override fun onDraw(c: Canvas) {
+        val n = pts.size
+        if (n < 2 || pts.none { it.alt != 0.0 }) return
+        var lo = Double.MAX_VALUE
+        var hi = -Double.MAX_VALUE
+        for (p in pts) { lo = min(lo, p.alt); hi = max(hi, p.alt) }
+        val range = max(hi - lo, 10.0)
+        val pad = 8f * dp
+        val m = min(n, 400)
+        val w = width - 2 * pad
+        val h = height - 2 * pad
+        path.reset()
+        area.reset()
+        for (k in 0 until m) {
+            val idx = k * (n - 1) / (m - 1)
+            val px = pad + w * k / (m - 1)
+            val py = (pad + h - h * ((pts[idx].alt - lo) / range)).toFloat()
+            if (k == 0) { path.moveTo(px, py); area.moveTo(px, pad + h); area.lineTo(px, py) }
+            else { path.lineTo(px, py); area.lineTo(px, py) }
+        }
+        area.lineTo(pad + w, pad + h)
+        area.close()
+        c.drawPath(area, fill)
+        c.drawPath(path, stroke)
+        c.drawText(lo.toInt().toString() + "–" + hi.toInt() + " m n.p.m.", pad + 4f * dp, pad + text.textSize, text)
+    }
+}
