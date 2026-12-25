@@ -293,7 +293,7 @@ class TripsActivity : Activity() {
         col.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) }, LinearLayout.LayoutParams(-1, -2))
 
         if (trips.isEmpty()) {
-            col.addView(tv("Brak zapisanych ttras. Nagrywanie rusza samo po ruszeniu autem.", 17f, th.muted).apply {
+            col.addView(tv("Brak zapisanych tras. Nagrywanie rusza samo po ruszeniu autem.", 17f, th.muted).apply {
                 setPadding(px(8), px(24), px(8), px(8))
             })
         } else {
