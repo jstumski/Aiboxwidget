@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -68,6 +69,7 @@ class TripsActivity : Activity() {
         root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         showList()
+        handleIntent(intent)
     }
 
     @Deprecated("Deprecated in Java")
@@ -75,6 +77,66 @@ class TripsActivity : Activity() {
 
     private fun goBack() {
         if (detail != null) showList() else finish()
+    }
+
+    private fun importUris(uris: List<android.net.Uri>) {
+        if (uris.isEmpty()) return
+        Toast.makeText(this, "Importuję…", Toast.LENGTH_SHORT).show()
+        Thread {
+            var ok = 0
+            var skip = 0
+            for (u in uris) {
+                try {
+                    val tracks = contentResolver.openInputStream(u)?.use { Gpx.parse(it) } ?: emptyList()
+                    if (tracks.isEmpty()) skip++
+                    for (pts in tracks) if (db.importTrip(pts) >= 0) ok++ else skip++
+                } catch (_: Exception) { skip++ }
+            }
+            runOnUiThread {
+                Toast.makeText(this, "Zaimportowano: $ok, pominięto: $skip", Toast.LENGTH_LONG).show()
+                if (detail == null) showList()
+            }
+        }.start()
+    }
+
+    private fun pickGpx() {
+        try {
+            startActivityForResult(
+                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    type = "*/*"
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }, 77
+            )
+        } catch (_: Exception) {
+            Toast.makeText(this, "Brak wyboru plików w systemie", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 77 || resultCode != RESULT_OK || data == null) return
+        val list = ArrayList<android.net.Uri>()
+        data.data?.let { list += it }
+        val cd = data.clipData
+        if (cd != null) for (i in 0 until cd.itemCount) list += cd.getItemAt(i).uri
+        importUris(list)
+    }
+
+    private fun handleIntent(i: Intent?) {
+        if (i == null) return
+        val uri: android.net.Uri? = when (i.action) {
+            Intent.ACTION_VIEW -> i.data
+            Intent.ACTION_SEND -> @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM)
+            else -> null
+        }
+        if (uri != null) importUris(listOf(uri))
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
     }
 
     private fun sum(trips: List<Trip>, since: Long) = trips.filter { it.start >= since }.sumOf { it.dist }
@@ -128,17 +190,21 @@ class TripsActivity : Activity() {
 
         body.removeAllViews()
         if (trips.isEmpty()) {
-            body.addView(TextView(this).apply {
+            val empty = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            empty.addView(TextView(this).apply {
                 text = "Brak zapisanych tras. Nagrywanie rusza samo po ruszeniu autem."
                 textSize = 18f
                 setTextColor(t.text)
                 setPadding(px(12), px(20), px(12), px(12))
             })
+            empty.addView(actionBtn("Importuj GPX") { pickGpx() })
+            body.addView(empty, FrameLayout.LayoutParams(-1, -1))
             return
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(actionBtn("Statystyki") { showStats(trips) }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(actionBtn("Importuj GPX") { pickGpx() }, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(actionBtn("Eksport wszystkich") {
             Toast.makeText(this, "Eksportuję…", Toast.LENGTH_SHORT).show()
             Thread {

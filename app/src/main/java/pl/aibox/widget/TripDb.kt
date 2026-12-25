@@ -91,6 +91,51 @@ class TripDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "trips.db"
         writableDatabase.delete("trips", "id=?", arrayOf(id.toString()))
     }
 
+    /** Zapisuje przejazd z listy punktów (np. z importu GPX). Zwraca id albo -1 (duplikat / za mało danych). */
+    fun importTrip(raw: List<Pt>): Long {
+        if (raw.size < 2) return -1L
+        val pts = raw.sortedBy { it.t }
+        val start = pts.first().t
+        val dup = readableDatabase.rawQuery("SELECT COUNT(*) FROM trips WHERE ABS(start-?)<2000", arrayOf(start.toString())).use {
+            it.moveToFirst() && it.getInt(0) > 0
+        }
+        if (dup) return -1L
+        val r = FloatArray(1)
+        var dist = 0.0
+        var moving = 0L
+        var maxs = 0f
+        val sp = FloatArray(pts.size)
+        for (i in 1 until pts.size) {
+            Location.distanceBetween(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon, r)
+            val dt = pts[i].t - pts[i - 1].t
+            val v = if (dt > 0) r[0] / (dt / 1000f) else 0f
+            sp[i] = if (v < 90f) v else 0f
+            if (sp[i] > 0.6f && r[0] < 300f) {
+                dist += r[0]
+                moving += dt.coerceIn(0L, 5000L)
+            }
+            if (sp[i] > maxs) maxs = sp[i]
+        }
+        sp[0] = sp[1]
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val id = begin(start)
+            val v = ContentValues()
+            for (i in pts.indices) {
+                v.clear()
+                v.put("trip", id); v.put("t", pts[i].t); v.put("lat", pts[i].lat); v.put("lon", pts[i].lon)
+                v.put("alt", pts[i].alt); v.put("spd", sp[i].toDouble())
+                db.insert("pts", null, v)
+            }
+            finish(id, pts.last().t, dist, moving, maxs)
+            db.setTransactionSuccessful()
+            return id
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun deleteAll() {
         writableDatabase.delete("pts", "trip IN (SELECT id FROM trips WHERE end>0)", null)
         writableDatabase.delete("trips", "end>0", null)

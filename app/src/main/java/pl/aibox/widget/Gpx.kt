@@ -104,4 +104,62 @@ object Gpx {
         }
         return bo.toByteArray()
     }
+
+    private fun parseTime(s: String): Long? = try {
+        java.time.OffsetDateTime.parse(s.trim()).toInstant().toEpochMilli()
+    } catch (_: Exception) {
+        try { java.time.Instant.parse(s.trim()).toEpochMilli() } catch (_: Exception) { null }
+    }
+
+    /** Czyta GPX; zwraca osobną listę punktów dla każdego <trk> (a przy braku <trk> dla <rte>). */
+    fun parse(input: java.io.InputStream): List<List<Pt>> {
+        val out = ArrayList<List<Pt>>()
+        val parser = android.util.Xml.newPullParser()
+        parser.setInput(input, null)
+        var cur = ArrayList<Pt>()
+        var lat = Double.NaN
+        var lon = Double.NaN
+        var ele = 0.0
+        var time: Long? = null
+        var inPt = false
+        var tag = ""
+        var seq = 0L
+        var ev = parser.eventType
+        while (ev != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+            when (ev) {
+                org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                    tag = parser.name
+                    if (tag == "trkpt" || tag == "rtept") {
+                        inPt = true
+                        lat = parser.getAttributeValue(null, "lat")?.toDoubleOrNull() ?: Double.NaN
+                        lon = parser.getAttributeValue(null, "lon")?.toDoubleOrNull() ?: Double.NaN
+                        ele = 0.0
+                        time = null
+                    }
+                }
+                org.xmlpull.v1.XmlPullParser.TEXT -> if (inPt) {
+                    if (tag == "ele") ele = parser.text.trim().toDoubleOrNull() ?: 0.0
+                    else if (tag == "time") time = parseTime(parser.text)
+                }
+                org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                    val n = parser.name
+                    if (n == "trkpt" || n == "rtept") {
+                        if (!lat.isNaN() && !lon.isNaN()) {
+                            val t = time ?: (seq * 2000L)
+                            seq++
+                            cur.add(Pt(t, lat, lon, ele, 0f))
+                        }
+                        inPt = false
+                    } else if (n == "trk" || n == "rte") {
+                        if (cur.size >= 2) out.add(cur)
+                        cur = ArrayList()
+                    }
+                    tag = ""
+                }
+            }
+            ev = parser.next()
+        }
+        if (cur.size >= 2) out.add(cur)
+        return out
+    }
 }
