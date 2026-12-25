@@ -75,7 +75,10 @@ class TripsActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() = goBack()
 
+    private var exitFull: (() -> Unit)? = null
+
     private fun goBack() {
+        if (exitFull != null) { exitFull?.invoke(); return }
         if (detail != null) showList() else finish()
     }
 
@@ -173,6 +176,7 @@ class TripsActivity : Activity() {
 
     private fun showList() {
         detail = null
+        exitFull = null
         val t = Themes.current
         back.text = "✕ Zamknij"
         val trips = db.trips()
@@ -258,6 +262,7 @@ class TripsActivity : Activity() {
 
     private fun showDetail(tr: Trip) {
         detail = tr
+        exitFull = null
         val t = Themes.current
         back.text = "‹ Lista"
         heading.textSize = 18f
@@ -280,6 +285,14 @@ class TripsActivity : Activity() {
         col.addView(chart, LinearLayout.LayoutParams(-1, 0, 1f))
         col.addView(alt, LinearLayout.LayoutParams(-1, 0, 1f))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        exitFull = null
+        track.onFullscreen = {
+            val toFull = exitFull == null
+            val vis = if (toFull) View.GONE else View.VISIBLE
+            info.visibility = vis; chart.visibility = vis; alt.visibility = vis; row.visibility = vis
+            track.full = toFull
+            exitFull = if (toFull) ({ track.onFullscreen?.invoke() }) else null
+        }
         fun exportBtn(label: String, csv: Boolean) = actionBtn(label) {
             Thread {
                 val pts = db.points(tr.id)
