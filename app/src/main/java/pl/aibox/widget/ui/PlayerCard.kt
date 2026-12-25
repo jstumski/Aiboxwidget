@@ -118,6 +118,8 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
     var coverSource: String = ""
 
     /** Nazwa stacji / źródła (gdy tytuł i wykonawca zostały rozpoznane osobno). */
+    private fun showStation() = context.getSharedPreferences("cache", android.content.Context.MODE_PRIVATE).getBoolean("show_station", false)
+
     var station: String = ""
         set(v) {
             if (field == v) return
@@ -127,7 +129,7 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
 
     private val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private fun stationStrip(): String =
-        if (variant() != 1 && station.isNotBlank() && station != title && station != artist) station else ""
+        if (showStation() && variant() != 1 && station.isNotBlank() && station != title && station != artist) station else ""
 
     private fun variant() = context.getSharedPreferences("cache", android.content.Context.MODE_PRIVATE).getInt("player_variant", 1)
     private val stPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
@@ -324,7 +326,7 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
         var tx = textX
         val left = v == 1
         val artistShown = if (v == 2 && station.isNotBlank() && artist.isNotBlank()) "$artist · $station" else artist
-        if (left && station.isNotBlank()) {
+        if (left && showStation() && station.isNotBlank()) {
             stPaint.textSize = (h * 0.065f).coerceAtLeast(10f * sp)
             stPaint.color = if (lightBg) 0xCC101010.toInt() else 0xCCFFFFFF.toInt()
             val sw = minOf(stPaint.measureText(station), textW * 0.35f)

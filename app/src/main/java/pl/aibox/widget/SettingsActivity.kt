@@ -228,6 +228,9 @@ class SettingsActivity : Activity() {
         }, {
             Themes.setCoverDim(this, Themes.coverDim + 5); build()
         }))
+        add(toggle("Pokazuj nazwę stacji", prefs.getBoolean("show_station", false)) {
+            prefs.edit().putBoolean("show_station", it).apply()
+        })
         add(link("Aplikacja audio", appLabel(prefs.getString("pref_pkg", "") ?: "")) { pickApp() })
 
         add(header("Rejestrator tras"))
