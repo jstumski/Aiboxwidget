@@ -34,7 +34,24 @@
         <activity
             android:name=".TripsActivity"
             android:exported="false"
+            android:taskAffinity="pl.aibox.widget.trips"
             android:resizeableActivity="true" />
+        <activity-alias
+            android:name=".TripsLauncher"
+            android:targetActivity=".TripsActivity"
+            android:exported="true"
+            android:label="Trasy"
+            android:icon="@mipmap/ic_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="pl.aibox.widget.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <service
             android:name=".LoggerService"
             android:exported="false"

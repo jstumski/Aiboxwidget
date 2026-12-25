@@ -73,4 +73,35 @@ object Gpx {
 
     fun exportCsv(ctx: Context, t: Trip, pts: List<Pt>): Boolean =
         save(ctx, "GPX", fileName(t).removeSuffix(".gpx") + ".csv", "text/csv", buildCsv(pts).toByteArray(Charsets.UTF_8))
+
+    /** Systemowe okno "Udostępnij" dla pliku (wywołać z wątku UI). */
+    fun share(ctx: Context, name: String, mime: String, bytes: ByteArray): Boolean = try {
+        val dir = File(ctx.cacheDir, "share")
+        dir.mkdirs()
+        dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3_600_000L) it.delete() }
+        File(dir, name).writeBytes(bytes)
+        val uri = android.net.Uri.parse("content://pl.aibox.widget.share/" + android.net.Uri.encode(name))
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            putExtra(android.content.Intent.EXTRA_SUBJECT, name)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        ctx.startActivity(android.content.Intent.createChooser(send, "Udostępnij").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    fun zipAll(trips: List<Trip>, pts: (Trip) -> List<Pt>): ByteArray {
+        val bo = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(bo).use { z ->
+            for (t in trips) {
+                z.putNextEntry(java.util.zip.ZipEntry(fileName(t)))
+                z.write(build(t, pts(t)).toByteArray(Charsets.UTF_8))
+                z.closeEntry()
+            }
+        }
+        return bo.toByteArray()
+    }
 }

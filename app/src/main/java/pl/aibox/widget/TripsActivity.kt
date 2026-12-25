@@ -149,6 +149,15 @@ class TripsActivity : Activity() {
                 }
             }.start()
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(actionBtn("Udostępnij wszystkie") {
+            Thread {
+                val bytes = Gpx.zipAll(trips) { db.points(it.id) }
+                runOnUiThread {
+                    if (!Gpx.share(this, "trasy.zip", "application/zip", bytes))
+                        Toast.makeText(this, "Brak aplikacji do udostępniania", Toast.LENGTH_LONG).show()
+                }
+            }.start()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(actionBtn("Usuń wszystkie") {
             AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setMessage("Usunąć wszystkie zapisane trasy (" + trips.size + ")? Tego nie da się cofnąć.")
@@ -220,6 +229,21 @@ class TripsActivity : Activity() {
         }
         row.addView(exportBtn("GPX", false), LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(exportBtn("CSV", true), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(actionBtn("Udostępnij") {
+            AlertDialog.Builder(this@TripsActivity, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setItems(arrayOf("Jako GPX", "Jako CSV")) { _, which ->
+                    Thread {
+                        val pts = db.points(tr.id)
+                        val csv = which == 1
+                        val bytes = (if (csv) Gpx.buildCsv(pts) else Gpx.build(tr, pts)).toByteArray(Charsets.UTF_8)
+                        val name = Gpx.fileName(tr).let { if (csv) it.removeSuffix(".gpx") + ".csv" else it }
+                        runOnUiThread {
+                            if (!Gpx.share(this@TripsActivity, name, if (csv) "text/csv" else "application/gpx+xml", bytes))
+                                Toast.makeText(this@TripsActivity, "Brak aplikacji do udostępniania", Toast.LENGTH_LONG).show()
+                        }
+                    }.start()
+                }.show()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(actionBtn("Usuń") {
             AlertDialog.Builder(this@TripsActivity, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setMessage("Usunąć tę trasę?")
