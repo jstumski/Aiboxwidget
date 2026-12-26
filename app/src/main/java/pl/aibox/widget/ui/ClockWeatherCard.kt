@@ -31,6 +31,72 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
     private var lo = 0
     private var city = ""
     private var status: String? = "Ładowanie…"
+    private var alt: Double? = null
+
+    fun setAlt(a: Double?) {
+        alt = a
+        invalidate()
+    }
+
+    private val altPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
+    private val altPath = android.graphics.Path()
+    private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val plateText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF111111.toInt()
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    private val plateRect = android.graphics.RectF()
+
+    /** Wysokość n.p.m. w prawym górnym rogu (ikona góry + wartość). */
+    private fun drawAlt(c: Canvas, rowA: Float) {
+        val a = alt ?: return
+        val sz = (rowA * 0.2f).coerceAtLeast(11f * sp)
+        altPaint.textSize = sz
+        altPaint.typeface = medium
+        altPaint.color = Palette.alpha(Themes.current.weatherText, 0xE0)
+        val txt = Math.round(a).toString() + " m"
+        val f = altPaint.fontMetrics
+        val base = content.top + sz * 0.95f
+        drawText(c, txt, content.right, base, altPaint)
+        val tw = altPaint.measureText(txt)
+        val cx = content.right - tw - sz * 0.75f
+        val cy = base - sz * 0.38f
+        val s = sz * 1.1f
+        altPath.reset()
+        altPath.moveTo(cx - 0.5f * s, cy + 0.38f * s)
+        altPath.lineTo(cx - 0.12f * s, cy - 0.38f * s)
+        altPath.lineTo(cx + 0.1f * s, cy + 0.02f * s)
+        altPath.lineTo(cx + 0.24f * s, cy - 0.2f * s)
+        altPath.lineTo(cx + 0.5f * s, cy + 0.38f * s)
+        altPath.close()
+        platePaint.style = Paint.Style.FILL
+        platePaint.color = altPaint.color
+        c.drawPath(altPath, platePaint)
+        if (f.ascent > 0f) return
+    }
+
+    /** Miejscowość jako biała tablica z czarnym napisem i ramką. */
+    private fun drawCityPlate(c: Canvas, left: Float, cy: Float, maxW: Float, ph: Float, text: String) {
+        val r = (ph * 0.16f).coerceAtMost(8f * dp)
+        val pad = ph * 0.3f
+        val th = ph * 0.64f
+        TextFit.fitOrScroll(plateText, text, (maxW - 2f * pad).coerceAtLeast(1f), th, th, 11f * sp, th)
+        val tw = plateText.measureText(text)
+        val pw = minOf(maxW, tw + 2f * pad)
+        plateRect.set(left, cy - ph / 2f, left + pw, cy + ph / 2f)
+        platePaint.style = Paint.Style.FILL
+        platePaint.color = 0xFFFFFFFF.toInt()
+        c.drawRoundRect(plateRect, r, r, platePaint)
+        platePaint.style = Paint.Style.STROKE
+        platePaint.strokeWidth = (ph * 0.05f).coerceAtLeast(1.5f * dp)
+        platePaint.color = 0xFF111111.toInt()
+        plateRect.inset(platePaint.strokeWidth * 1.4f, platePaint.strokeWidth * 1.4f)
+        c.drawRoundRect(plateRect, r * 0.7f, r * 0.7f, platePaint)
+        platePaint.style = Paint.Style.FILL
+        val f = plateText.fontMetrics
+        infoM.draw(c, text, plateText, left + pad, cy - (f.ascent + f.descent) / 2f, pw - 2f * pad, dp, false, null)
+        if (infoM.active) postInvalidateOnAnimation()
+    }
 
     private val light = Typeface.create("sans-serif-light", Typeface.NORMAL)
     private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -153,7 +219,9 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         val timeW = timePaint.measureText("00:00")
         drawText(c, time, content.left, content.top + rowA / 2f - (tf.ascent + tf.descent) / 2f, timePaint)
         val freeW = (w - timeW - gap).coerceAtLeast(1f)
-        WeatherIcons.draw(c, code, day, content.right - freeW / 2f, content.top + rowA / 2f, minOf(rowA, freeW))
+        val icoS = minOf(rowA * 0.82f, freeW)
+        WeatherIcons.draw(c, code, day, content.right - freeW / 2f, content.top + rowA * 0.58f, icoS)
+        drawAlt(c, rowA)
 
         // B: miasto (lewa, większe, przewijane) + temperatura (prawa)
         val bTop = content.top + rowA
@@ -164,11 +232,7 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         drawText(c, tempText, content.right, bTop + rowB / 2f - (tpf.ascent + tpf.descent) / 2f, tempPaint)
         val tempW = tempPaint.measureText(tempText)
         val cityW = (w - tempW - gap).coerceAtLeast(1f)
-        val cityTxt = city.ifEmpty { "—" }
-        TextFit.fitOrScroll(infoPaint, cityTxt, cityW, rowB, rowB * 0.92f, 12f * sp, rowB * 0.92f)
-        val inf = infoPaint.fontMetrics
-        infoM.draw(c, cityTxt, infoPaint, content.left, bTop + rowB / 2f - (inf.ascent + inf.descent) / 2f, cityW, dp, false, outlineFor(infoPaint))
-        if (infoM.active) postInvalidateOnAnimation()
+        drawCityPlate(c, content.left, bTop + rowB / 2f, cityW, rowB * 0.94f, city.ifEmpty { "—" })
 
         // C: opis + min|max (lewa), dzień i data (prawa)
         val cTop = bTop + rowB
@@ -205,7 +269,7 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         val lh = h - rowA
         val cond = status ?: Api.describe(code)
         val t = temp?.let { "$it°C" } ?: "--°"
-        val txt = listOf(t, city, cond, date).filter { it.isNotBlank() }.joinToString(" · ")
+        val txt = listOf(t, city, cond, alt?.let { Math.round(it).toString() + " m n.p.m." } ?: "", date).filter { it.isNotBlank() }.joinToString(" · ")
         val iw = lh * 0.9f
         WeatherIcons.draw(c, code, day, content.left + iw / 2f, content.top + rowA + lh / 2f, iw)
         val aw = w - iw - 6f * dp
@@ -228,7 +292,8 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         val tW = tempPaint.measureText(tempText)
         drawText(c, tempText, content.left, content.top + rowA / 2f - (tpf.ascent + tpf.descent) / 2f, tempPaint)
         val freeW = (w - tW - gap).coerceAtLeast(1f)
-        WeatherIcons.draw(c, code, day, content.right - freeW / 2f, content.top + rowA / 2f, minOf(rowA, freeW))
+        WeatherIcons.draw(c, code, day, content.right - freeW / 2f, content.top + rowA * 0.58f, minOf(rowA * 0.82f, freeW))
+        drawAlt(c, rowA)
 
         val bTop = content.top + rowA
         TextFit.singleLine(timePaint, "00:00", w * 0.3f, rowB, rowB)
@@ -237,16 +302,11 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         drawText(c, time, content.right, bTop + rowB / 2f - (bf.ascent + bf.descent) / 2f, timePaint)
         val timeW = timePaint.measureText(time)
         timePaint.textAlign = Paint.Align.LEFT
-        val cond = status ?: Api.describe(code)
-        val line = if (city.isNotBlank()) "$city · $cond" else cond
         val lw = (w - timeW - gap).coerceAtLeast(1f)
-        TextFit.fitOrScroll(infoPaint, line, lw, rowB, rowB * 0.9f, 10f * sp, rowB * 0.9f)
-        val inf = infoPaint.fontMetrics
-        infoM.draw(c, line, infoPaint, content.left, bTop + rowB / 2f - (inf.ascent + inf.descent) / 2f, lw, dp, false, outlineFor(infoPaint))
-        if (infoM.active) postInvalidateOnAnimation()
+        drawCityPlate(c, content.left, bTop + rowB / 2f, lw, rowB * 0.94f, city.ifEmpty { "—" })
 
         val cTop = bTop + rowB
-        val low = (if (temp != null) "$hi°|$lo° · " else "") + date
+        val low = (status ?: Api.describe(code)) + (if (temp != null) " · $hi°|$lo°" else "") + " · " + date
         TextFit.fitOrScroll(hiloPaint, low, w, rowC * 0.9f, rowC * 0.9f, 9f * sp, rowC * 0.9f)
         val hf = hiloPaint.fontMetrics
         condM.draw(c, low, hiloPaint, content.left, cTop + rowC / 2f - (hf.ascent + hf.descent) / 2f, w, dp, false, outlineFor(hiloPaint))

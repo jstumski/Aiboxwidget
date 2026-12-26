@@ -147,17 +147,6 @@ class SettingsActivity : Activity() {
                     build()
                 }.show()
         })
-        val an = listOf("A · obecny", "B · plakietki", "C · znak drogowy", "D · kierunek jazdy")
-        add(link("Adres", an[prefs.getInt("addr_variant", 0).coerceIn(0, 3)]) {
-            AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                .setTitle("Adres")
-                .setSingleChoiceItems(an.toTypedArray(), prefs.getInt("addr_variant", 0).coerceIn(0, 3)) { d, which ->
-                    val ev = which
-                    prefs.edit().putInt("addr_variant", ev).apply()
-                    d.dismiss()
-                    build()
-                }.show()
-        })
         add(header("Moduły"))
         for ((idx, id) in Modules.order.withIndex()) {
             val on = id in Modules.enabled

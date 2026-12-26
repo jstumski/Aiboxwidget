@@ -69,7 +69,6 @@ class MainActivity : Activity(), LocationListener {
             for (i in 0 until status.satelliteCount) if (status.usedInFix(i)) u++
             gUsed = u
             gTotal = status.satelliteCount
-            addressCard.setGnss(gAlt, gUsed, gTotal)
         }
     }
     private var weatherNext = 0L
@@ -279,7 +278,7 @@ class MainActivity : Activity(), LocationListener {
         lastFix = Location(loc)
         if (loc.provider == LocationManager.GPS_PROVIDER && loc.hasAltitude()) {
             gAlt = loc.altitude
-            addressCard.setGnss(gAlt, gUsed, gTotal)
+            weatherCard.setAlt(gAlt)
         }
         ui.removeCallbacks(noFix)
         update()
