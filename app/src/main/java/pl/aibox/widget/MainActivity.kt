@@ -73,6 +73,7 @@ class MainActivity : Activity(), LocationListener {
         }
     }
     private var weatherNext = 0L
+    private var lastCity = ""
     private var addrNext = 0L
 
     private var tripIdle = false
@@ -339,6 +340,12 @@ class MainActivity : Activity(), LocationListener {
                     addressCard.show(a.street, a.city)
                     val wc = a.city.ifEmpty { a.street }
                     weatherCard.setCity(wc)
+                    if (lastCity.isNotEmpty() && wc != lastCity) {
+                        // nowa miejscowość: odśwież też pogodę, żeby nazwa i temperatura były z tego samego miejsca
+                        weatherLoc = null
+                        weatherNext = 0L
+                    }
+                    lastCity = wc
                     prefs.edit().putString("street", a.street).putString("city", a.city)
                         .putString("wcity", wc).apply()
                 }                .onFailure { addrNext = SystemClock.elapsedRealtime() + 10_000L }
