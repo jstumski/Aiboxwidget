@@ -186,7 +186,8 @@ class MainActivity : Activity(), LocationListener {
             )
         }
         prefs.getString("street", null)?.let {
-            addressCard.show(it, prefs.getString("city", "") ?: "")
+            val cc = prefs.getString("city", "") ?: ""
+            addressCard.show(it, if (cc.isNotEmpty() && it.startsWith(cc, ignoreCase = true)) "" else cc)
             hasAddress = true
         }
     }
