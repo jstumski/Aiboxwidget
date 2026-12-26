@@ -85,6 +85,8 @@ object Api {
                     }
                     val city = (a.locality ?: a.subAdminArea ?: a.adminArea).orEmpty()
                     var street = "$road $nr".trim()
+                    // wieś bez ulic: sam numer to za mało, pokaż "Miejscowość numer"
+                    if (road.isEmpty() && nr.isNotEmpty()) street = (a.subLocality ?: city).orEmpty().let { if (it.isEmpty()) nr else "$it $nr" }
                     var cityOut = city
                     if (street.isEmpty()) {
                         street = (a.subLocality ?: a.featureName ?: city).orEmpty()
@@ -164,6 +166,10 @@ object Api {
         val city = first("city", "town", "village", "municipality", "suburb", "county")
 
         var street = "$road $nr".trim()
+        if (road.isEmpty() && nr.isNotEmpty()) {
+            val place = first("hamlet", "neighbourhood", "suburb", "village").ifEmpty { city }
+            street = if (place.isEmpty()) nr else "$place $nr"
+        }
         var cityOut = city
         if (street.isEmpty()) {
             street = first("neighbourhood", "suburb", "hamlet").ifEmpty { city }
