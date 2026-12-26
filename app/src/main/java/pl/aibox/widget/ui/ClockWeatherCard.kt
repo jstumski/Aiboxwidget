@@ -78,8 +78,8 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
     /** Miejscowość jako biała tablica z czarnym napisem i ramką. */
     private fun drawCityPlate(c: Canvas, left: Float, cy: Float, maxW: Float, ph: Float, text: String) {
         val r = (ph * 0.16f).coerceAtMost(8f * dp)
-        val pad = ph * 0.3f
-        val th = ph * 0.64f
+        val pad = ph * 0.24f
+        val th = ph * 0.74f
         TextFit.fitOrScroll(plateText, text, (maxW - 2f * pad).coerceAtLeast(1f), th, th, 11f * sp, th)
         val tw = plateText.measureText(text)
         val pw = minOf(maxW, tw + 2f * pad)
@@ -207,8 +207,8 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         if (variant == 1) { drawClockFirst(c, w, h); return }
         if (variant == 2) { drawWeatherFirst(c, w, h); return }
         val gap = 8f * dp
-        val rowA = h * 0.50f
-        val rowB = h * 0.28f
+        val rowA = h * 0.46f
+        val rowB = h * 0.33f
         val rowC = h - rowA - rowB
 
         // A: godzina (lewa) + ikona (prawa)
@@ -283,8 +283,8 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
     private fun drawWeatherFirst(c: Canvas, w: Float, h: Float) {
         val (time, date, _) = nowParts()
         val gap = 8f * dp
-        val rowA = h * 0.56f
-        val rowB = h * 0.24f
+        val rowA = h * 0.52f
+        val rowB = h * 0.29f
         val rowC = h - rowA - rowB
         val tempText = temp?.let { "$it°C" } ?: "--°"
         TextFit.singleLine(tempPaint, "-00°C", w * 0.6f, rowA, rowA)
