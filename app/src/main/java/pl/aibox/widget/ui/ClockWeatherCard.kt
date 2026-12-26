@@ -49,46 +49,13 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
 
     /** Ikona pogody: większa i przesunięta w stronę zegara/temperatury (a nie przy prawej krawędzi). */
     private fun drawWeatherIcon(c: Canvas, freeLeft: Float, freeW: Float, rowA: Float) {
-        val maxS = minOf(rowA * 1.0f, freeW * 0.95f)
-        val a = alt
-        if (a == null) {
-            val cx = freeLeft + maxS / 2f + (freeW - maxS) * 0.2f
-            WeatherIcons.draw(c, code, day, cx, content.top + rowA * 0.56f, maxS)
-            return
-        }
-        // miejsce na wysokość w rogu: ikona albo mieści się obok niej (po lewej), albo pod nią
-        val sz = (rowA * 0.2f).coerceAtLeast(11f * sp)
-        altPaint.textSize = sz
-        altPaint.typeface = medium
-        val altW = altPaint.measureText(Math.round(a).toString() + " m") + sz * 1.6f
-        val altLeft = content.right - altW
-        val altH = sz * 1.3f
-        val sizeBeside = minOf(maxS, altLeft - 4f * dp - freeLeft)
-        val sizeBelow = minOf(maxS, rowA - altH)
-        if (sizeBeside >= sizeBelow) {
-            val cx = freeLeft + sizeBeside / 2f + (altLeft - freeLeft - sizeBeside) * 0.2f
-            WeatherIcons.draw(c, code, day, cx, content.top + rowA * 0.56f, sizeBeside)
-        } else {
-            val cx = freeLeft + sizeBelow / 2f + (freeW - sizeBelow) * 0.2f
-            WeatherIcons.draw(c, code, day, cx, content.top + rowA - sizeBelow / 2f, sizeBelow)
-        }
+        val size = minOf(rowA * 1.0f, freeW * 0.95f)
+        val cx = freeLeft + size / 2f + (freeW - size) * 0.2f
+        WeatherIcons.draw(c, code, day, cx, content.top + rowA * 0.54f, size)
     }
 
-    /** Wysokość n.p.m. w prawym górnym rogu (ikona góry + wartość). */
-    private fun drawAlt(c: Canvas, rowA: Float) {
-        val a = alt ?: return
-        val sz = (rowA * 0.2f).coerceAtLeast(11f * sp)
-        altPaint.textSize = sz
-        altPaint.typeface = medium
-        altPaint.color = Palette.alpha(Themes.current.weatherText, 0xE0)
-        val txt = Math.round(a).toString() + " m"
-        val f = altPaint.fontMetrics
-        val base = content.top + sz * 0.95f
-        drawText(c, txt, content.right, base, altPaint)
-        val tw = altPaint.measureText(txt)
-        val cx = content.right - tw - sz * 0.75f
-        val cy = base - sz * 0.38f
-        val s = sz * 1.1f
+    /** Ikona góry (przy wysokości n.p.m.) o środku w (cx, cy) i szerokości s. */
+    private fun drawMountain(c: Canvas, cx: Float, cy: Float, s: Float, color: Int) {
         altPath.reset()
         altPath.moveTo(cx - 0.5f * s, cy + 0.38f * s)
         altPath.lineTo(cx - 0.12f * s, cy - 0.38f * s)
@@ -97,9 +64,8 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         altPath.lineTo(cx + 0.5f * s, cy + 0.38f * s)
         altPath.close()
         platePaint.style = Paint.Style.FILL
-        platePaint.color = altPaint.color
+        platePaint.color = color
         c.drawPath(altPath, platePaint)
-        if (f.ascent > 0f) return
     }
 
     /** Miejscowość jako biała tablica z czarnym napisem i ramką. */
@@ -247,7 +213,6 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         drawText(c, time, content.left, content.top + rowA / 2f - (tf.ascent + tf.descent) / 2f, timePaint)
         val freeW = (w - timeW - gap).coerceAtLeast(1f)
         drawWeatherIcon(c, content.left + timeW + gap, freeW, rowA)
-        drawAlt(c, rowA)
 
         // B: miasto (lewa, większe, przewijane) + temperatura (prawa)
         val bTop = content.top + rowA
@@ -263,11 +228,19 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         // C: opis + min|max (lewa), dzień i data (prawa)
         val cTop = bTop + rowB
         val dayTxt = dayFmt.format(now.time).trimEnd('.')
-        val date = "$dayTxt ${dateFmt.format(now.time)}"
-        TextFit.singleLine(datePaint, date, w * 0.4f, rowC * 0.9f, rowC * 0.9f)
+        val dateOnly = "$dayTxt ${dateFmt.format(now.time)}"
+        val altTxt = alt?.let { Math.round(it).toString() + " m" }
+        val date = if (altTxt != null) "$altTxt · $dateOnly" else dateOnly
+        TextFit.singleLine(datePaint, date, w * 0.5f, rowC * 0.9f, rowC * 0.9f)
         val df = datePaint.fontMetrics
         drawText(c, date, content.right, cTop + rowC / 2f - (df.ascent + df.descent) / 2f, datePaint)
-        val dateW = datePaint.measureText(date)
+        var dateW = datePaint.measureText(date)
+        if (altTxt != null) {
+            val ms = rowC * 0.8f
+            val tw = datePaint.measureText(date)
+            drawMountain(c, content.right - tw - ms * 0.65f, cTop + rowC / 2f, ms, datePaint.color)
+            dateW += ms * 1.1f
+        }
         val cond = status ?: Api.describe(code)
         val left = if (temp != null) "$cond · $hi°|$lo°" else cond
         val lw = (w - dateW - gap).coerceAtLeast(1f)
@@ -319,7 +292,6 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         drawText(c, tempText, content.left, content.top + rowA / 2f - (tpf.ascent + tpf.descent) / 2f, tempPaint)
         val freeW = (w - tW - gap).coerceAtLeast(1f)
         drawWeatherIcon(c, content.left + tW + gap, freeW, rowA)
-        drawAlt(c, rowA)
 
         val bTop = content.top + rowA
         TextFit.singleLine(timePaint, "00:00", w * 0.3f, rowB, rowB)
@@ -332,7 +304,8 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         drawCityPlate(c, content.left, bTop + rowB / 2f, lw, rowB * 0.94f, city.ifEmpty { "—" })
 
         val cTop = bTop + rowB
-        val low = (status ?: Api.describe(code)) + (if (temp != null) " · $hi°|$lo°" else "") + " · " + date
+        val low = (status ?: Api.describe(code)) + (if (temp != null) " · $hi°|$lo°" else "") +
+            (alt?.let { " · " + Math.round(it) + " m" } ?: "") + " · " + date
         TextFit.fitOrScroll(hiloPaint, low, w, rowC * 0.9f, rowC * 0.9f, 9f * sp, rowC * 0.9f)
         val hf = hiloPaint.fontMetrics
         condM.draw(c, low, hiloPaint, content.left, cTop + rowC / 2f - (hf.ascent + hf.descent) / 2f, w, dp, false, outlineFor(hiloPaint))
