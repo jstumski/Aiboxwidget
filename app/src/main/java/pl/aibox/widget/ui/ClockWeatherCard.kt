@@ -47,6 +47,13 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
     }
     private val plateRect = android.graphics.RectF()
 
+    /** Ikona pogody: większa i przesunięta w stronę zegara/temperatury (a nie przy prawej krawędzi). */
+    private fun drawWeatherIcon(c: Canvas, freeLeft: Float, freeW: Float, rowA: Float) {
+        val size = minOf(rowA * 1.0f, freeW * 0.95f)
+        val cx = freeLeft + size / 2f + (freeW - size) * 0.2f
+        WeatherIcons.draw(c, code, day, cx, content.top + rowA * 0.56f, size)
+    }
+
     /** Wysokość n.p.m. w prawym górnym rogu (ikona góry + wartość). */
     private fun drawAlt(c: Canvas, rowA: Float) {
         val a = alt ?: return
@@ -219,8 +226,7 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         val timeW = timePaint.measureText("00:00")
         drawText(c, time, content.left, content.top + rowA / 2f - (tf.ascent + tf.descent) / 2f, timePaint)
         val freeW = (w - timeW - gap).coerceAtLeast(1f)
-        val icoS = minOf(rowA * 0.82f, freeW)
-        WeatherIcons.draw(c, code, day, content.right - freeW / 2f, content.top + rowA * 0.58f, icoS)
+        drawWeatherIcon(c, content.left + timeW + gap, freeW, rowA)
         drawAlt(c, rowA)
 
         // B: miasto (lewa, większe, przewijane) + temperatura (prawa)
@@ -292,7 +298,7 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         val tW = tempPaint.measureText(tempText)
         drawText(c, tempText, content.left, content.top + rowA / 2f - (tpf.ascent + tpf.descent) / 2f, tempPaint)
         val freeW = (w - tW - gap).coerceAtLeast(1f)
-        WeatherIcons.draw(c, code, day, content.right - freeW / 2f, content.top + rowA * 0.58f, minOf(rowA * 0.82f, freeW))
+        drawWeatherIcon(c, content.left + tW + gap, freeW, rowA)
         drawAlt(c, rowA)
 
         val bTop = content.top + rowA
