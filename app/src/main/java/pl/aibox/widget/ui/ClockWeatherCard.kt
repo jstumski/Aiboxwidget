@@ -49,9 +49,29 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
 
     /** Ikona pogody: większa i przesunięta w stronę zegara/temperatury (a nie przy prawej krawędzi). */
     private fun drawWeatherIcon(c: Canvas, freeLeft: Float, freeW: Float, rowA: Float) {
-        val size = minOf(rowA * 1.0f, freeW * 0.95f)
-        val cx = freeLeft + size / 2f + (freeW - size) * 0.2f
-        WeatherIcons.draw(c, code, day, cx, content.top + rowA * 0.56f, size)
+        val maxS = minOf(rowA * 1.0f, freeW * 0.95f)
+        val a = alt
+        if (a == null) {
+            val cx = freeLeft + maxS / 2f + (freeW - maxS) * 0.2f
+            WeatherIcons.draw(c, code, day, cx, content.top + rowA * 0.56f, maxS)
+            return
+        }
+        // miejsce na wysokość w rogu: ikona albo mieści się obok niej (po lewej), albo pod nią
+        val sz = (rowA * 0.2f).coerceAtLeast(11f * sp)
+        altPaint.textSize = sz
+        altPaint.typeface = medium
+        val altW = altPaint.measureText(Math.round(a).toString() + " m") + sz * 1.6f
+        val altLeft = content.right - altW
+        val altH = sz * 1.3f
+        val sizeBeside = minOf(maxS, altLeft - 4f * dp - freeLeft)
+        val sizeBelow = minOf(maxS, rowA - altH)
+        if (sizeBeside >= sizeBelow) {
+            val cx = freeLeft + sizeBeside / 2f + (altLeft - freeLeft - sizeBeside) * 0.2f
+            WeatherIcons.draw(c, code, day, cx, content.top + rowA * 0.56f, sizeBeside)
+        } else {
+            val cx = freeLeft + sizeBelow / 2f + (freeW - sizeBelow) * 0.2f
+            WeatherIcons.draw(c, code, day, cx, content.top + rowA - sizeBelow / 2f, sizeBelow)
+        }
     }
 
     /** Wysokość n.p.m. w prawym górnym rogu (ikona góry + wartość). */
