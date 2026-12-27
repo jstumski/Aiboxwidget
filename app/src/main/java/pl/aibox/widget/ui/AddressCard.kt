@@ -22,7 +22,9 @@ class AddressCard(context: Context) : NeonCard(context, "Lokalizacja", Palette.G
     /** Miejscowość jest teraz tylko w module pogody; parametr zostaje dla zgodności wywołań. */
     @Suppress("UNUSED_PARAMETER")
     fun show(street: String, city: String) {
+        val st = street.trim()
         this.street = street
+        if (st.isNotEmpty() && st.length <= 8 && st.first().isDigit() && city.isNotBlank()) this.street = "$city $st"
         invalidate()
     }
 
