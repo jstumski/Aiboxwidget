@@ -216,9 +216,7 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         timePaint.textAlign = Paint.Align.LEFT
         drawText(c, time, content.left, content.top + clockH / 2f - (tf.ascent + tf.descent) / 2f, timePaint)
         drawCityPlate(c, content.left, content.top + clockH + plateH / 2f, leftW, plateH * 0.94f, city.ifEmpty { "—" })
-        val dayTxt = dayFmt.format(now.time).trimEnd('.')
-        val cond = status ?: Api.describe(code)
-        val line = cond + " · " + dayTxt + " " + dateFmt.format(now.time)
+        val line = status ?: Api.describe(code)
         TextFit.fitOrScroll(hiloPaint, line, leftW, textH * 0.9f, textH * 0.9f, 9f * sp, textH * 0.9f)
         val hf = hiloPaint.fontMetrics
         hiloPaint.textAlign = Paint.Align.LEFT
@@ -226,9 +224,9 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         if (condM.active) postInvalidateOnAnimation()
 
         // prawa kolumna: ikona, temperatura, min/max, wysokość
-        val iconH = h * 0.36f
-        val tempH = h * 0.26f
-        val hiloH = h * 0.20f
+        val iconH = h * 0.42f
+        val tempH = h * 0.32f
+        val hiloH = 0f
         val altH = h - iconH - tempH - hiloH
         WeatherIcons.draw(c, code, day, rcx, content.top + iconH / 2f, minOf(iconH * 1.1f, rightW))
         val tempText = temp?.let { "$it°C" } ?: "--°"
@@ -237,24 +235,6 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         val tpf = tempPaint.fontMetrics
         drawText(c, tempText, rcx, content.top + iconH + tempH / 2f - (tpf.ascent + tpf.descent) / 2f, tempPaint)
         tempPaint.textAlign = Paint.Align.LEFT
-        if (temp != null) {
-            hiloBig.textSize = hiloH * 0.8f
-            val minS = "↓$lo°"
-            val maxS = "↑$hi°"
-            var tw = hiloBig.measureText(maxS) + 10f * dp + hiloBig.measureText(minS)
-            while (tw > rightW && hiloBig.textSize > 9f * dp) {
-                hiloBig.textSize -= dp
-                tw = hiloBig.measureText(maxS) + 10f * dp + hiloBig.measureText(minS)
-            }
-            val f = hiloBig.fontMetrics
-            val by = content.top + iconH + tempH + hiloH / 2f - (f.ascent + f.descent) / 2f
-            hiloBig.textAlign = Paint.Align.LEFT
-            val x0 = rcx - tw / 2f
-            hiloBig.color = 0xFFFFC27A.toInt()
-            drawText(c, maxS, x0, by, hiloBig)
-            hiloBig.color = 0xFF9AD0FF.toInt()
-            drawText(c, minS, x0 + hiloBig.measureText(maxS) + 10f * dp, by, hiloBig)
-        }
         val a = alt
         if (a != null) {
             val txt = Math.round(a).toString() + " m"
