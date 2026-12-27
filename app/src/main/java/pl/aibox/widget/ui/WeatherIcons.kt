@@ -10,13 +10,13 @@ import kotlin.math.sin
 /** Wektorowe ikony pogody rysowane na Canvas (bez emoji i bez zależności od czcionek). */
 object WeatherIcons {
 
-    private val SUN = 0xFFFFB000.toInt()
+    private val SUN = 0xFFFFD95A.toInt()
     private val MOON = 0xFFFFE9A8.toInt()
-    private val CLOUD = 0xFFC6D4E0.toInt()
-    private val CLOUD_DARK = 0xFF8FA3B5.toInt()
-    private val RAIN = 0xFF00E5FF.toInt()
+    private val CLOUD = 0xFFE3EBF4.toInt()
+    private val CLOUD_DARK = 0xFFA9BAD0.toInt()
+    private val RAIN = 0xFF4FB3FF.toInt()
     private val SNOW = 0xFFFFFFFF.toInt()
-    private val FOG = 0xFF9FB0BC.toInt()
+    private val FOG = 0xFFC9D6E3.toInt()
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -64,7 +64,7 @@ object WeatherIcons {
         fill.color = SUN
         c.drawCircle(cx, cy, r, fill)
         stroke.color = SUN
-        stroke.strokeWidth = r * 0.28f
+        stroke.strokeWidth = r * 0.34f
         for (i in 0 until 8) {
             val a = Math.toRadians(i * 45.0)
             val ca = cos(a).toFloat()
@@ -85,6 +85,19 @@ object WeatherIcons {
 
     /** Chmura: góra ok. cy - 0.36w, podstawa cy + 0.30w. */
     private fun cloud(c: Canvas, cx: Float, cy: Float, w: Float, color: Int) {
+        val d = 0.035f * w
+        cloudShape(c, cx + d, cy + d, w, shade(color))
+        cloudShape(c, cx, cy, w, color)
+    }
+
+    private fun shade(col: Int): Int {
+        val r = (android.graphics.Color.red(col) * 0.72f).toInt()
+        val g = (android.graphics.Color.green(col) * 0.72f).toInt()
+        val b = (android.graphics.Color.blue(col) * 0.75f).toInt()
+        return android.graphics.Color.rgb(r, g, b)
+    }
+
+    private fun cloudShape(c: Canvas, cx: Float, cy: Float, w: Float, color: Int) {
         fill.color = color
         c.drawCircle(cx - 0.22f * w, cy + 0.02f * w, 0.18f * w, fill)
         c.drawCircle(cx + 0.02f * w, cy - 0.10f * w, 0.26f * w, fill)
