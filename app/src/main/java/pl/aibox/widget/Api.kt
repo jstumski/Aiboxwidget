@@ -76,7 +76,8 @@ object Api {
                 // preferuj wynik z numerem domu (pierwszy bywa samą ulicą)
                 val a = list.firstOrNull { !it.thoroughfare.isNullOrEmpty() && !it.subThoroughfare.isNullOrEmpty() } ?: first
                 if (a != null) {
-                    val road = a.thoroughfare.orEmpty()
+                    val generic = Regex("(?i)^\\s*(droga|dr\\.|dw|dk|dp|drogi)\\b.*")
+                    val road = a.thoroughfare.orEmpty().let { if (generic.matches(it)) "" else it }
                     var nr = a.subThoroughfare.orEmpty()
                     if (nr.isEmpty() && road.isNotEmpty()) {
                         // numer bywa tylko w pełnej linii adresu: "Ulica 10, 00-001 Miasto"
@@ -166,6 +167,7 @@ object Api {
             keys.map { a.optString(it, "") }.firstOrNull { it.isNotEmpty() } ?: ""
 
         val road = first("road", "pedestrian", "footway", "path", "cycleway", "residential")
+            .let { if (Regex("(?i)^\\s*(droga|dr\\.|dw|dk|dp|drogi)\\b.*").matches(it)) "" else it }
         val nr = a.optString("house_number", "")
         val city = first("city", "town", "village", "municipality", "suburb", "county")
 
