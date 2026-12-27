@@ -224,7 +224,7 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         if (condM.active) postInvalidateOnAnimation()
 
         // prawa kolumna: ikona, temperatura, min/max, wysokość
-        val iconH = h * 0.42f
+        val iconH = h * 0.46f
         val tempH = h * 0.32f
         val hiloH = 0f
         val altH = h - iconH - tempH - hiloH
@@ -239,7 +239,7 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         if (a != null) {
             val txt = Math.round(a).toString() + " m"
             hiloBig.color = Palette.alpha(th.weatherText, 0xFF)
-            hiloBig.textSize = (altH * 0.78f).coerceAtLeast(11f * sp)
+            hiloBig.textSize = (altH * 0.5f).coerceAtLeast(10f * sp)
             hiloBig.textAlign = Paint.Align.LEFT
             val ms = hiloBig.textSize * 1.05f
             val tw = hiloBig.measureText(txt)
