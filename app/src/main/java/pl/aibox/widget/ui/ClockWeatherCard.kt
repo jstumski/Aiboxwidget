@@ -200,11 +200,11 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         if (variant == 1) { drawClockFirst(c, w, h); return }
         if (variant == 2) { drawWeatherFirst(c, w, h); return }
         val gap = 8f * dp
-        val rowA = h * 0.50f
-        val rowB = h * 0.30f
+        val rowA = h * 0.46f
+        val rowB = h * 0.33f
         val rowC = h - rowA - rowB
 
-        // A: godzina (lewa) + ikona z temperaturą i wysokością (prawa)
+        // A: godzina (lewa) + ikona (prawa)
         val now = Calendar.getInstance()
         val time = String.format(Locale.US, "%02d:%02d", now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
         TextFit.singleLine(timePaint, "00:00", w * 0.6f, rowA, rowA)
@@ -212,98 +212,42 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         val timeW = timePaint.measureText("00:00")
         drawText(c, time, content.left, content.top + rowA / 2f - (tf.ascent + tf.descent) / 2f, timePaint)
         val freeW = (w - timeW - gap).coerceAtLeast(1f)
-        drawIconWithTemp(c, content.left + timeW + gap, freeW, rowA)
+        drawWeatherIcon(c, content.left + timeW + gap, freeW, rowA)
 
-        // B: miejscowość na białej tablicy, całą szerokość do dyspozycji
+        // B: miasto (lewa, większe, przewijane) + temperatura (prawa)
         val bTop = content.top + rowA
-        var hiloW = 0f
-        if (temp != null) {
-            hiloBig.textSize = rowB * 0.52f
-            val f = hiloBig.fontMetrics
-            val by = bTop + rowB / 2f - (f.ascent + f.descent) / 2f
-            hiloBig.textAlign = Paint.Align.RIGHT
-            val minS = "↓$lo°"
-            val maxS = "↑$hi°"
-            hiloBig.color = 0xFF9AD0FF.toInt()
-            drawText(c, minS, content.right, by, hiloBig)
-            val minW = hiloBig.measureText(minS)
-            hiloBig.color = 0xFFFFC27A.toInt()
-            drawText(c, maxS, content.right - minW - 8f * dp, by, hiloBig)
-            hiloW = minW + 8f * dp + hiloBig.measureText(maxS)
-        }
-        drawCityPlate(c, content.left, bTop + rowB / 2f, (w - hiloW - (if (hiloW > 0f) gap else 0f)).coerceAtLeast(1f), rowB * 0.94f, city.ifEmpty { "—" })
+        val tempText = temp?.let { "$it°C" } ?: "--°"
+        TextFit.singleLine(tempPaint, "-00°C", w * 0.40f, rowB, rowB)
+        tempPaint.textAlign = Paint.Align.RIGHT
+        val tpf = tempPaint.fontMetrics
+        drawText(c, tempText, content.right, bTop + rowB / 2f - (tpf.ascent + tpf.descent) / 2f, tempPaint)
+        val tempW = tempPaint.measureText(tempText)
+        val cityW = (w - tempW - gap).coerceAtLeast(1f)
+        drawCityPlate(c, content.left, bTop + rowB / 2f, cityW, rowB * 0.94f, city.ifEmpty { "—" })
 
         // C: opis + min|max (lewa), dzień i data (prawa)
         val cTop = bTop + rowB
         val dayTxt = dayFmt.format(now.time).trimEnd('.')
-        val date = "$dayTxt ${dateFmt.format(now.time)}"
-        TextFit.singleLine(datePaint, date, w * 0.4f, rowC * 0.9f, rowC * 0.9f)
+        val dateOnly = "$dayTxt ${dateFmt.format(now.time)}"
+        val altTxt = alt?.let { Math.round(it).toString() + " m" }
+        val date = if (altTxt != null) "$altTxt · $dateOnly" else dateOnly
+        TextFit.singleLine(datePaint, date, w * 0.5f, rowC * 0.9f, rowC * 0.9f)
         val df = datePaint.fontMetrics
         drawText(c, date, content.right, cTop + rowC / 2f - (df.ascent + df.descent) / 2f, datePaint)
-        val dateW = datePaint.measureText(date)
-        val cond = status ?: Api.describe(code)
-        val lw = (w - dateW - gap).coerceAtLeast(1f)
-        TextFit.fitOrScroll(hiloPaint, cond, lw, rowC * 0.9f, rowC * 0.9f, 9f * sp, rowC * 0.9f)
-        val hf = hiloPaint.fontMetrics
-        condM.draw(c, cond, hiloPaint, content.left, cTop + rowC / 2f - (hf.ascent + hf.descent) / 2f, lw, dp, false, outlineFor(hiloPaint))
-        if (condM.active) postInvalidateOnAnimation()
-    }
-
-    private val hiloBig = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
-
-    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeJoin = Paint.Join.ROUND
-        textAlign = Paint.Align.CENTER
-        color = 0xB3FFFFFF.toInt()
-    }
-    private val tempOnIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        color = 0xFF14202E.toInt()
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
-    private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pillText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.LEFT
-        color = 0xFFFFFFFF.toInt()
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
-    private val pillRect = android.graphics.RectF()
-
-    /** Ikona pogody z temperaturą w środku i wysokością n.p.m. w plakietce pod spodem. */
-    private fun drawIconWithTemp(c: Canvas, freeLeft: Float, freeW: Float, rowA: Float) {
-        val a = alt
-        val ph = if (a != null) maxOf(rowA * 0.17f, 13f * dp) else 0f
-        val size = minOf(rowA - ph * 0.55f, freeW * 0.95f).coerceAtLeast(1f)
-        val cx = freeLeft + size / 2f + (freeW - size) * 0.35f
-        val cy = content.top + size / 2f
-        WeatherIcons.draw(c, code, day, cx, cy, size)
-
-        val t = temp?.let { "$it°" } ?: "--°"
-        tempOnIcon.textSize = size * 0.34f
-        while (tempOnIcon.measureText(t) > size * 0.66f && tempOnIcon.textSize > 8f * dp) tempOnIcon.textSize -= dp
-        haloPaint.textSize = tempOnIcon.textSize
-        haloPaint.typeface = tempOnIcon.typeface
-        haloPaint.strokeWidth = tempOnIcon.textSize * 0.16f
-        val tf2 = tempOnIcon.fontMetrics
-        val ty = cy + size * 0.1f - (tf2.ascent + tf2.descent) / 2f
-        c.drawText(t, cx, ty, haloPaint)
-        c.drawText(t, cx, ty, tempOnIcon)
-
-        if (a != null) {
-            val txt = "▲ " + Math.round(a) + " m"
-            pillText.textSize = ph * 0.62f
-            val tw = pillText.measureText(txt)
-            val pw = tw + ph * 0.8f
-            val py = content.top + rowA - ph
-            pillRect.set(cx - pw / 2f, py, cx + pw / 2f, py + ph)
-            pillPaint.color = 0xCC101820.toInt()
-            c.drawRoundRect(pillRect, ph / 2f, ph / 2f, pillPaint)
-            val pf = pillText.fontMetrics
-            c.drawText(txt, cx - tw / 2f, py + ph / 2f - (pf.ascent + pf.descent) / 2f, pillText)
+        var dateW = datePaint.measureText(date)
+        if (altTxt != null) {
+            val ms = rowC * 0.8f
+            val tw = datePaint.measureText(date)
+            drawMountain(c, content.right - tw - ms * 0.65f, cTop + rowC / 2f, ms, datePaint.color)
+            dateW += ms * 1.1f
         }
+        val cond = status ?: Api.describe(code)
+        val left = if (temp != null) "$cond · $hi°|$lo°" else cond
+        val lw = (w - dateW - gap).coerceAtLeast(1f)
+        TextFit.fitOrScroll(hiloPaint, left, lw, rowC * 0.9f, rowC * 0.9f, 9f * sp, rowC * 0.9f)
+        val hf = hiloPaint.fontMetrics
+        condM.draw(c, left, hiloPaint, content.left, cTop + rowC / 2f - (hf.ascent + hf.descent) / 2f, lw, dp, false, outlineFor(hiloPaint))
+        if (condM.active) postInvalidateOnAnimation()
     }
 
     private fun nowParts(): Triple<String, String, Calendar> {
