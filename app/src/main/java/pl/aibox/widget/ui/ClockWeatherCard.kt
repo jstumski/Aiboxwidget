@@ -72,7 +72,7 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
     private fun drawCityPlate(c: Canvas, left: Float, cy: Float, maxW: Float, ph: Float, text: String) {
         val r = (ph * 0.16f).coerceAtMost(8f * dp)
         val pad = ph * 0.24f
-        val th = ph * 0.74f
+        val th = ph * 0.84f
         TextFit.fitOrScroll(plateText, text, (maxW - 2f * pad).coerceAtLeast(1f), th, th, 11f * sp, th)
         val tw = plateText.measureText(text)
         val pw = minOf(maxW, tw + 2f * pad)

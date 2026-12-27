@@ -337,7 +337,8 @@ class MainActivity : Activity(), LocationListener {
                     addrLoc = loc
                     addrAt = stamp
                     hasAddress = true
-                    addressCard.show(a.street, if (a.city.isNotEmpty() && a.street.startsWith(a.city, ignoreCase = true)) "" else a.city)
+                    val st = if (Regex("^\\d+[\\p{L}/\\d]*$").matches(a.street.trim()) && (a.city.isNotEmpty() || lastCity.isNotEmpty())) (a.city.ifEmpty { lastCity }) + " " + a.street.trim() else a.street
+                    addressCard.show(st, if (a.city.isNotEmpty() && a.street.startsWith(a.city, ignoreCase = true)) "" else a.city)
                     val wc = a.city.ifEmpty { a.street }
                     weatherCard.setCity(wc)
                     if (lastCity.isNotEmpty() && wc != lastCity) {

@@ -58,6 +58,7 @@ class LoggerService : Service(), LocationListener {
     private var lastStored: Location? = null
     private var lastStoreT = 0L
     private var lastBeepT = 0L
+    private var lastCkpt = 0L
     private var nextBreak = 0L
     private val sp by lazy { getSharedPreferences("cache", MODE_PRIVATE) }
     private fun startSpeed() = sp.getInt("lg_start_kmh", 5).coerceIn(3, 30) / 3.6f
@@ -110,6 +111,11 @@ class LoggerService : Service(), LocationListener {
         db = TripDb(this)
         dbIo.execute {
             try { db.repairOrphans() } catch (_: Exception) {}
+            try {
+                db.trips().firstOrNull()?.let {
+                    if (TripState.lastDist <= 0.0) { TripState.lastDist = it.dist; TripState.lastMs = it.moving; TripState.lastMax = it.maxs }
+                }
+            } catch (_: Exception) {}
             try {
                 val days = sp.getInt("lg_keep_days", 0)
                 if (days > 0) db.deleteOlder(System.currentTimeMillis() - days * 86_400_000L)
@@ -180,6 +186,12 @@ class LoggerService : Service(), LocationListener {
             lastStored = loc
             lastStoreT = now
         }
+        if (now - lastCkpt > 15_000L && dist >= 300.0) {
+            lastCkpt = now
+            val tid = tripId; val d = dist; val mv = moving; val mx = maxs
+            val e = now
+            dbIo.execute { try { db.finish(tid, e, d, mv, mx) } catch (_: Exception) {} }
+        }
         alerts(spd, now)
         TripState.pushSpeed(spd, now)
         TripState.speed = spd
@@ -199,6 +211,7 @@ class LoggerService : Service(), LocationListener {
         lastMoveT = now
         fast = 0
         nextBreak = 0L
+        lastCkpt = now
         lastStored = loc
         lastStoreT = now
         TripState.clearHist()
