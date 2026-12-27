@@ -216,7 +216,22 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
 
         // B: miejscowość na białej tablicy, całą szerokość do dyspozycji
         val bTop = content.top + rowA
-        drawCityPlate(c, content.left, bTop + rowB / 2f, w, rowB * 0.94f, city.ifEmpty { "—" })
+        var hiloW = 0f
+        if (temp != null) {
+            hiloBig.textSize = rowB * 0.52f
+            val f = hiloBig.fontMetrics
+            val by = bTop + rowB / 2f - (f.ascent + f.descent) / 2f
+            hiloBig.textAlign = Paint.Align.RIGHT
+            val minS = "↓$lo°"
+            val maxS = "↑$hi°"
+            hiloBig.color = 0xFF9AD0FF.toInt()
+            drawText(c, minS, content.right, by, hiloBig)
+            val minW = hiloBig.measureText(minS)
+            hiloBig.color = 0xFFFFC27A.toInt()
+            drawText(c, maxS, content.right - minW - 8f * dp, by, hiloBig)
+            hiloW = minW + 8f * dp + hiloBig.measureText(maxS)
+        }
+        drawCityPlate(c, content.left, bTop + rowB / 2f, (w - hiloW - (if (hiloW > 0f) gap else 0f)).coerceAtLeast(1f), rowB * 0.94f, city.ifEmpty { "—" })
 
         // C: opis + min|max (lewa), dzień i data (prawa)
         val cTop = bTop + rowB
@@ -227,12 +242,15 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         drawText(c, date, content.right, cTop + rowC / 2f - (df.ascent + df.descent) / 2f, datePaint)
         val dateW = datePaint.measureText(date)
         val cond = status ?: Api.describe(code)
-        val left = if (temp != null) "$cond · $hi°|$lo°" else cond
         val lw = (w - dateW - gap).coerceAtLeast(1f)
-        TextFit.fitOrScroll(hiloPaint, left, lw, rowC * 0.9f, rowC * 0.9f, 9f * sp, rowC * 0.9f)
+        TextFit.fitOrScroll(hiloPaint, cond, lw, rowC * 0.9f, rowC * 0.9f, 9f * sp, rowC * 0.9f)
         val hf = hiloPaint.fontMetrics
-        condM.draw(c, left, hiloPaint, content.left, cTop + rowC / 2f - (hf.ascent + hf.descent) / 2f, lw, dp, false, outlineFor(hiloPaint))
+        condM.draw(c, cond, hiloPaint, content.left, cTop + rowC / 2f - (hf.ascent + hf.descent) / 2f, lw, dp, false, outlineFor(hiloPaint))
         if (condM.active) postInvalidateOnAnimation()
+    }
+
+    private val hiloBig = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
     private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
