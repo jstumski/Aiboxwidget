@@ -126,26 +126,35 @@ object Api {
         val na = norm(a)
         val nb = norm(b)
         if (na.length < 2 || nb.length < 2) return null
+        fun parts(s: String): List<String> =
+            (listOf(s) + s.split(Regex("(?i)\\s*(,|&|/|\\bx\\b|\\bi\\b|\\band\\b|\\bfeat\\.?|\\bft\\.?|\\bz\\b)\\s*")))
+                .map { norm(it) }.filter { it.length >= 2 }.distinct()
+        fun m(p: String, q2: String): Boolean {
+            if (p == q2) return true
+            val sh = minOf(p.length, q2.length)
+            val lo = maxOf(p.length, q2.length)
+            return sh >= 4 && sh * 100 / lo >= 55 && (p.contains(q2) || q2.contains(p))
+        }
+        fun mAny(rs: List<String>, q: List<String>) = rs.any { r -> q.any { m(r, it) } }
+        val pa = parts(a)
+        val pb = parts(b)
+        val queries = listOf("$a $b", b, a)
         for (country in listOf("PL", "US")) {
-            val q = java.net.URLEncoder.encode("$a $b", "UTF-8")
-            val arr = JSONObject(get("https://itunes.apple.com/search?term=$q&entity=song&limit=15&country=$country"))
-                .optJSONArray("results") ?: continue
-            for (i in 0 until arr.length()) {
-                val r = arr.getJSONObject(i)
-                val ra = norm(r.optString("artistName"))
-                val rt = norm(r.optString("trackName"))
-                if (ra.length < 2 || rt.length < 2) continue
-                fun m(p: String, q2: String): Boolean {
-                    if (p == q2) return true
-                    val sh = minOf(p.length, q2.length)
-                    val lo = maxOf(p.length, q2.length)
-                    return sh >= 4 && sh * 100 / lo >= 60 && (p.contains(q2) || q2.contains(p))
-                }
-                val ok = (m(ra, na) && m(rt, nb)) || (m(ra, nb) && m(rt, na))
-                if (ok) {
-                    val u = r.optString("artworkUrl100")
-                    if (u.isNotEmpty()) {
-                        return CoverHit(u.replace("100x100bb", "600x600bb"), r.optString("artistName"), r.optString("trackName"))
+            for (term in queries) {
+                val q = java.net.URLEncoder.encode(term, "UTF-8")
+                val arr = JSONObject(get("https://itunes.apple.com/search?term=$q&entity=song&limit=25&country=$country"))
+                    .optJSONArray("results") ?: continue
+                for (i in 0 until arr.length()) {
+                    val r = arr.getJSONObject(i)
+                    val ra = parts(r.optString("artistName"))
+                    val rt = listOf(norm(clean(r.optString("trackName"))), norm(r.optString("trackName"))).filter { it.length >= 2 }
+                    if (ra.isEmpty() || rt.isEmpty()) continue
+                    val ok = (mAny(ra, pa) && mAny(rt, pb)) || (mAny(ra, pb) && mAny(rt, pa))
+                    if (ok) {
+                        val u = r.optString("artworkUrl100")
+                        if (u.isNotEmpty()) {
+                            return CoverHit(u.replace("100x100bb", "600x600bb"), r.optString("artistName"), clean(r.optString("trackName")).ifEmpty { r.optString("trackName") })
+                        }
                     }
                 }
             }

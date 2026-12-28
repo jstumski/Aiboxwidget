@@ -428,7 +428,7 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
                 ui.post {
                     if (covers.size > 15) covers.clear()
                     val t = System.currentTimeMillis()
-                    covers[key] = CEntry(res, if (res != null) Long.MAX_VALUE else t + (if (failed) 15_000L else 120_000L))
+                    covers[key] = CEntry(res, if (res != null) Long.MAX_VALUE else t + (if (failed) 10_000L else 45_000L))
                     coverBusy.remove(key)
                     render()
                 }
