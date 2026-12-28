@@ -274,7 +274,7 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         val pw = (px1 - px0 - 2f * gp) / 3f
         val py0 = content.top + topH * 0.06f
         val py1 = content.top + topH * 0.94f
-        val labels = listOf(fmtDur(ms), String.format(Locale.US, "śr %.0f", avg), String.format(Locale.US, "max %.0f", mx * 3.6f))
+        val labels = listOf(fmtDur(ms), String.format(Locale.US, "%.0f", avg), String.format(Locale.US, "%.0f", mx * 3.6f))
         val cols = intArrayOf(0xFF4F8FE0.toInt(), 0xFFFFC93C.toInt(), 0xFFFF9A3C.toInt())
         for (i in 0 until 3) {
             val l = px0 + i * (pw + gp)
@@ -285,11 +285,16 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
             chartPaint.strokeWidth = 1.2f * dp
             c.drawRoundRect(tileRect, 8f * dp, 8f * dp, chartPaint)
             small.color = th.time
-            val tH = (py1 - py0) * 0.58f
-            TextFit.singleLine(small, labels[i], pw - 8f * dp, tH, tH)
+            val tH = (py1 - py0) * 0.6f
+            val isz = (py1 - py0) * 0.5f
+            val tw0 = pw - isz - 12f * dp
+            TextFit.singleLine(small, labels[i], tw0, tH, tH)
             val sf = small.fontMetrics
+            val cy0 = (py0 + py1) / 2f
+            stroke.color = cols[i]
+            drawIcon(c, i, l + 5f * dp + isz / 2f, cy0, isz)
             small.textAlign = Paint.Align.CENTER
-            drawText(c, labels[i], l + pw / 2f, (py0 + py1) / 2f - (sf.ascent + sf.descent) / 2f, small)
+            drawText(c, labels[i], l + 7f * dp + isz + tw0 / 2f, cy0 - (sf.ascent + sf.descent) / 2f, small)
             small.textAlign = Paint.Align.LEFT
         }
         val pulse = active && (SystemClock.uptimeMillis() / 600L) % 2L == 0L
