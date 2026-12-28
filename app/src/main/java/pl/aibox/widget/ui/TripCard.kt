@@ -267,25 +267,31 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         unit.textSize = big.textSize * 0.45f
         drawText(c, " km", content.left + big.measureText(num), by, unit)
 
-        val v = String.format(Locale.US, "%.0f", if (active) TripState.speed * 3.6f else 0f)
-        val sx = content.left + w * 0.42f
-        TextFit.singleLine(big, "000", w * 0.2f, topH, topH)
-        val bf2 = big.fontMetrics
-        drawText(c, v, sx, content.top + topH / 2f - (bf2.ascent + bf2.descent) / 2f, big)
-        unit.textSize = big.textSize * 0.36f
-        drawText(c, "km/h", sx + big.measureText("000") * 0.98f, content.top + topH / 2f - (bf2.ascent + bf2.descent) / 2f, unit)
-
-        val dx = content.left + w * 0.72f
-        val dw = content.right - dx - 8f * dp
         val avg = if (ms > 0) dist / (ms / 1000.0) * 3.6 else 0.0
-        small.color = Palette.alpha(th.text, 0xE6)
-        val l1 = fmtDur(ms)
-        val l2 = String.format(Locale.US, "śr %.0f · %.0f", avg, mx * 3.6f)
-        val lh = topH * 0.48f
-        TextFit.singleLine(small, l2, dw, lh, lh)
-        val f = small.fontMetrics
-        drawText(c, l1, dx, content.top + topH * 0.25f - (f.ascent + f.descent) / 2f, small)
-        drawText(c, l2, dx, content.top + topH * 0.75f - (f.ascent + f.descent) / 2f, small)
+        val px0 = content.left + w * 0.38f
+        val px1 = content.right - 10f * dp
+        val gp = 5f * dp
+        val pw = (px1 - px0 - 2f * gp) / 3f
+        val py0 = content.top + topH * 0.06f
+        val py1 = content.top + topH * 0.94f
+        val labels = listOf(fmtDur(ms), String.format(Locale.US, "śr %.0f", avg), String.format(Locale.US, "max %.0f", mx * 3.6f))
+        val cols = intArrayOf(0xFF4F8FE0.toInt(), 0xFFFFC93C.toInt(), 0xFFFF9A3C.toInt())
+        for (i in 0 until 3) {
+            val l = px0 + i * (pw + gp)
+            tileRect.set(l, py0, l + pw, py1)
+            dotPaint.color = Palette.alpha(cols[i], 0x30)
+            c.drawRoundRect(tileRect, 8f * dp, 8f * dp, dotPaint)
+            chartPaint.color = Palette.alpha(cols[i], 0xB0)
+            chartPaint.strokeWidth = 1.2f * dp
+            c.drawRoundRect(tileRect, 8f * dp, 8f * dp, chartPaint)
+            small.color = th.time
+            val tH = (py1 - py0) * 0.58f
+            TextFit.singleLine(small, labels[i], pw - 8f * dp, tH, tH)
+            val sf = small.fontMetrics
+            small.textAlign = Paint.Align.CENTER
+            drawText(c, labels[i], l + pw / 2f, (py0 + py1) / 2f - (sf.ascent + sf.descent) / 2f, small)
+            small.textAlign = Paint.Align.LEFT
+        }
         val pulse = active && (SystemClock.uptimeMillis() / 600L) % 2L == 0L
         dotPaint.color = if (active) (if (pulse) 0xFFFF3B30.toInt() else 0x66FF3B30) else muted
         c.drawCircle(content.right - 3f * dp, content.top + 4f * dp, 3f * dp, dotPaint)
