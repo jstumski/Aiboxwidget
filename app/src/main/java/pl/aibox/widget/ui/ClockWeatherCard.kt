@@ -276,26 +276,26 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
     /** Wariant D: trzy pasy. Góra: zegar + opis | ikona + temperatura; środek: wysokość; dół: tablica miejscowości. */
     private fun drawBands(c: Canvas, w: Float, h: Float) {
         val th = Themes.current
-        val topH = h * 0.50f
-        val stripH = h * 0.13f
+        val topH = h * 0.58f
+        val stripH = h * 0.12f
         val gap = 3f * dp
         val now = Calendar.getInstance()
         val time = String.format(Locale.US, "%02d:%02d", now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
 
         // zegar
-        val clockH = topH * 0.56f
-        TextFit.singleLine(timePaint, "00:00", w * 0.62f, clockH, clockH)
+        val clockH = topH * 0.62f
+        TextFit.singleLine(timePaint, "00:00", w * 0.60f, clockH, clockH)
         val tf = timePaint.fontMetrics
         timePaint.textAlign = Paint.Align.LEFT
         drawText(c, time, content.left, content.top + clockH / 2f - (tf.ascent + tf.descent) / 2f, timePaint)
 
         // prawa kolumna: ikona i temperatura wyrównane do prawej
         val right = content.right - 4f * dp
-        val iconS = minOf(topH * 0.58f, w * 0.34f)
+        val iconS = minOf(topH * 0.74f, w * 0.40f)
         val icx = right - WeatherIcons.rightExtent(code, day) * iconS
-        WeatherIcons.draw(c, code, day, icx, content.top + topH * 0.27f, iconS)
+        WeatherIcons.draw(c, code, day, icx, content.top + topH * 0.30f, iconS)
         val tempText = temp?.let { "$it°C" } ?: "--°"
-        TextFit.singleLine(tempPaint, "-00°C", w * 0.32f, topH * 0.28f, topH * 0.28f)
+        TextFit.singleLine(tempPaint, "-00°C", w * 0.36f, topH * 0.34f, topH * 0.34f)
         tempPaint.textAlign = Paint.Align.RIGHT
         val tpf = tempPaint.fontMetrics
         val baseY = content.top + topH - 3f * dp
@@ -305,12 +305,13 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         // opis pogody pod zegarem, do lewej, ostatnia linia tuż nad linią podziału
         val desc = status ?: Api.describe(code)
         val dw = w * 0.56f
-        val maxS = topH * 0.19f
+        val maxS = topH * 0.25f
+        val maxS2 = topH * 0.19f
         var lines = listOf(desc)
         var ds = TextFit.singleLine(hiloPaint, desc, dw, maxS, maxS)
-        if (ds < topH * 0.15f) {
+        if (ds < topH * 0.17f) {
             split2(desc)?.let { (a, b) ->
-                val s2 = minOf(TextFit.singleLine(hiloPaint, a, dw, maxS, maxS), TextFit.singleLine(hiloPaint, b, dw, maxS, maxS))
+                val s2 = minOf(TextFit.singleLine(hiloPaint, a, dw, maxS2, maxS2), TextFit.singleLine(hiloPaint, b, dw, maxS2, maxS2))
                 if (s2 > ds) { ds = s2; lines = listOf(a, b) }
             }
         }
@@ -334,7 +335,7 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         if (a != null) {
             val txt = Math.round(a).toString() + " m"
             hiloBig.color = Palette.alpha(th.weatherText, 0xFF)
-            hiloBig.textSize = (stripH * 0.62f).coerceAtLeast(10f * sp)
+            hiloBig.textSize = (stripH * 0.8f).coerceAtLeast(10f * sp)
             hiloBig.textAlign = Paint.Align.LEFT
             val ms = hiloBig.textSize * 1.05f
             val ay = content.top + topH + stripH / 2f
