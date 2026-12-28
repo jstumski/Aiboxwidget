@@ -282,31 +282,31 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         val now = Calendar.getInstance()
         val time = String.format(Locale.US, "%02d:%02d", now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
 
-        // zegar
-        val clockH = topH * 0.80f
-        TextFit.singleLine(timePaint, "00:00", w * 0.50f, clockH, clockH)
-        val tf = timePaint.fontMetrics
-        timePaint.textAlign = Paint.Align.LEFT
-        val axisY = content.top + topH * 0.40f
-        drawText(c, time, content.left, axisY - (tf.ascent + tf.descent) / 2f, timePaint)
-        val clockW = timePaint.measureText(time)
-
         val right = content.right - 2f * dp
         val baseY = content.top + topH - 3f * dp
+        val axisY = content.top + topH * 0.40f
+        val gapI = 10f * dp
 
-        // temperatura po prawej, tuż przed nią ikona; wszystko na jednej osi z zegarem
+        // temperatura (rozmiar liczony dla najszerszego "-00°C"), ikona ma pierwszeństwo, zegar dopasowuje się do reszty
         val tempText = temp?.let { "$it°C" } ?: "--°"
-        TextFit.singleLine(tempPaint, "-00°C", w * 0.34f, topH * 0.62f, topH * 0.62f)
+        TextFit.singleLine(tempPaint, "-00°C", w * 0.27f, topH * 0.56f, topH * 0.56f)
+        val tw0 = tempPaint.measureText("-00°C")
+        val ext = WeatherIcons.rightExtent(code, day)
+        val iconS = minOf(topH * 0.86f, w * 0.26f)
+        val iconRight = right - tw0 - gapI
+        val iconLeft = iconRight - (ext + 0.42f) * iconS
+
+        val clockH = topH * 0.80f
+        val clockMaxW = (iconLeft - gapI - content.left).coerceAtLeast(w * 0.25f)
+        TextFit.singleLine(timePaint, "00:00", clockMaxW, clockH, clockH)
+        val tf = timePaint.fontMetrics
+        timePaint.textAlign = Paint.Align.LEFT
+        drawText(c, time, content.left, axisY - (tf.ascent + tf.descent) / 2f, timePaint)
+
         tempPaint.textAlign = Paint.Align.RIGHT
         val tpf = tempPaint.fontMetrics
-        val tw0 = tempPaint.measureText("-00°C")
         drawText(c, tempText, right, axisY - (tpf.ascent + tpf.descent) / 2f, tempPaint)
         tempPaint.textAlign = Paint.Align.LEFT
-        val ext = WeatherIcons.rightExtent(code, day)
-        val gapI = 10f * dp
-        val iconRight = right - tw0 - gapI
-        val availW = iconRight - (content.left + clockW + gapI)
-        val iconS = minOf(topH * 1.0f, availW / (ext + 0.42f)).coerceAtLeast(10f * dp)
         WeatherIcons.draw(c, code, day, iconRight - ext * iconS, axisY, iconS)
 
         // dolna linia pasa: opis pogody po lewej, wysokość po prawej
