@@ -299,7 +299,7 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         TextFit.singleLine(tempPaint, "-00°C", w * 0.34f, topH * 0.62f, topH * 0.62f)
         tempPaint.textAlign = Paint.Align.RIGHT
         val tpf = tempPaint.fontMetrics
-        val tw0 = tempPaint.measureText(tempText)
+        val tw0 = tempPaint.measureText("-00°C")
         drawText(c, tempText, right, axisY - (tpf.ascent + tpf.descent) / 2f, tempPaint)
         tempPaint.textAlign = Paint.Align.LEFT
         val ext = WeatherIcons.rightExtent(code, day)
@@ -315,22 +315,14 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         val dw = w * 0.56f
         val maxS = topH * 0.27f
         val maxS2 = topH * 0.21f
-        var lines = listOf(desc)
+        val minS = topH * 0.19f
         var ds = TextFit.singleLine(hiloPaint, desc, dw, maxS, maxS)
-        if (ds < topH * 0.19f) {
-            split2(desc)?.let { (x, y) ->
-                val s2 = minOf(TextFit.singleLine(hiloPaint, x, dw, maxS2, maxS2), TextFit.singleLine(hiloPaint, y, dw, maxS2, maxS2))
-                if (s2 > ds) { ds = s2; lines = listOf(x, y) }
-            }
-        }
+        if (ds < minS) ds = minS
         hiloPaint.textSize = ds
         hiloPaint.textAlign = Paint.Align.LEFT
         val hf = hiloPaint.fontMetrics
-        val lh = (hf.descent - hf.ascent) * 1.02f
-        for ((i, ln) in lines.withIndex()) {
-            val y = baseY - hf.descent - (lines.size - 1 - i) * lh
-            drawText(c, ln, content.left, y, hiloPaint)
-        }
+        condM.draw(c, desc, hiloPaint, content.left, baseY - hf.descent, dw, dp, false, outlineFor(hiloPaint))
+        if (condM.active) postInvalidateOnAnimation()
         if (a != null) {
             val txt = Math.round(a).toString() + " m"
             hiloBig.color = Palette.alpha(th.weatherText, 0xFF)
