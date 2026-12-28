@@ -33,23 +33,44 @@ object TripState {
     @Volatile var lastMax = 0f
 
     private const val N = 60
+    private const val SLOT = 30_000L
     private val hist = FloatArray(N)
+    private val histAlt = DoubleArray(N)
     private var cnt = 0
-    private var lastPush = 0L
+    private var slotStart = 0L
+    private var sSum = 0f
+    private var sAlt = 0.0
+    private var sN = 0
+    private var lastAlt = 0.0
 
-    @Synchronized fun clearHist() { cnt = 0; lastPush = 0L }
+    @Synchronized fun clearHist() { cnt = 0; slotStart = 0L; sSum = 0f; sAlt = 0.0; sN = 0 }
 
-    /** Próbki prędkości (m/s) do wykresu, nie częściej niż co 3 s. */
-    @Synchronized fun pushSpeed(v: Float, now: Long) {
-        if (cnt > 0 && now - lastPush < 3000L) return
-        lastPush = now
-        if (cnt < N) hist[cnt++] = v else {
-            System.arraycopy(hist, 1, hist, 0, N - 1)
-            hist[N - 1] = v
+    /** Próbki prędkości (m/s) i wysokości do wykresu: średnia z 30-sekundowych odcinków, 60 odcinków = 30 min. */
+    @Synchronized fun pushSpeed(v: Float, now: Long, alt: Double = Double.NaN) {
+        if (!alt.isNaN()) lastAlt = alt
+        if (slotStart == 0L) slotStart = now
+        if (now - slotStart >= SLOT && sN > 0) {
+            val sp = sSum / sN
+            val al = sAlt / sN
+            if (cnt < N) { hist[cnt] = sp; histAlt[cnt] = al; cnt++ } else {
+                System.arraycopy(hist, 1, hist, 0, N - 1)
+                System.arraycopy(histAlt, 1, histAlt, 0, N - 1)
+                hist[N - 1] = sp; histAlt[N - 1] = al
+            }
+            slotStart = now; sSum = 0f; sAlt = 0.0; sN = 0
         }
+        sSum += v; sAlt += lastAlt; sN++
     }
 
-    @Synchronized fun history(): FloatArray = hist.copyOf(cnt)
+    @Synchronized fun history(): FloatArray {
+        val out = hist.copyOf(cnt)
+        return if (sN > 0) out + (sSum / sN) else out
+    }
+
+    @Synchronized fun historyAlt(): DoubleArray {
+        val out = histAlt.copyOf(cnt)
+        return if (sN > 0) out + (sAlt / sN) else out
+    }
 }
 
 class TripDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "trips.db", null, 1) {

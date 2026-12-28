@@ -254,65 +254,95 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         if (variant == 0) { drawTiles(c, th, active, dist, ms, mx); return }
         if (variant == 1) { drawSpeed(c, th, active, dist, ms, mx); return }
 
-        // góra: dystans (duży) i status
+        // kompakt (karta ok. 19% wysokości): u góry dystans, prędkość i szczegóły, pod spodem słupki 30 min
+        val topH = h * 0.44f
         big.color = th.time
         big.typeface = if (th.bold) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-light", Typeface.NORMAL)
         val num = String.format(Locale("pl", "PL"), "%.1f", dist / 1000.0)
-        val rowH = h * 0.42f
-        TextFit.singleLine(big, num, w * 0.5f, rowH, rowH)
+        TextFit.singleLine(big, num, w * 0.26f, topH, topH)
         val bf = big.fontMetrics
-        val base = content.top - bf.ascent
-        drawText(c, num, content.left, base, big)
+        val by = content.top + topH / 2f - (bf.ascent + bf.descent) / 2f
+        drawText(c, num, content.left, by, big)
         unit.color = muted
-        unit.textSize = big.textSize * 0.42f
-        drawText(c, " km", content.left + big.measureText(num), base, unit)
+        unit.textSize = big.textSize * 0.45f
+        drawText(c, " km", content.left + big.measureText(num), by, unit)
 
-        val label = if (active) "NAGRYWA" else "OSTATNIA"
-        status.color = muted
-        TextFit.singleLine(status, label, w * 0.36f, h * 0.16f, h * 0.16f)
-        val sf = status.fontMetrics
-        val lw = status.measureText(label)
-        val sy = content.top - sf.ascent
-        drawText(c, label, content.right, sy, status)
-        val dr = status.textSize * 0.28f
+        val v = String.format(Locale.US, "%.0f", if (active) TripState.speed * 3.6f else 0f)
+        val sx = content.left + w * 0.42f
+        TextFit.singleLine(big, "000", w * 0.2f, topH, topH)
+        val bf2 = big.fontMetrics
+        drawText(c, v, sx, content.top + topH / 2f - (bf2.ascent + bf2.descent) / 2f, big)
+        unit.textSize = big.textSize * 0.36f
+        drawText(c, "km/h", sx + big.measureText("000") * 0.98f, content.top + topH / 2f - (bf2.ascent + bf2.descent) / 2f, unit)
+
+        val dx = content.left + w * 0.72f
+        val dw = content.right - dx - 8f * dp
+        val avg = if (ms > 0) dist / (ms / 1000.0) * 3.6 else 0.0
+        small.color = Palette.alpha(th.text, 0xE6)
+        val l1 = fmtDur(ms)
+        val l2 = String.format(Locale.US, "śr %.0f · %.0f", avg, mx * 3.6f)
+        val lh = topH * 0.48f
+        TextFit.singleLine(small, l2, dw, lh, lh)
+        val f = small.fontMetrics
+        drawText(c, l1, dx, content.top + topH * 0.25f - (f.ascent + f.descent) / 2f, small)
+        drawText(c, l2, dx, content.top + topH * 0.75f - (f.ascent + f.descent) / 2f, small)
         val pulse = active && (SystemClock.uptimeMillis() / 600L) % 2L == 0L
         dotPaint.color = if (active) (if (pulse) 0xFFFF3B30.toInt() else 0x66FF3B30) else muted
-        c.drawCircle(content.right - lw - dr * 2.2f, sy + (sf.ascent + sf.descent) / 2f, dr, dotPaint)
+        c.drawCircle(content.right - 3f * dp, content.top + 4f * dp, 3f * dp, dotPaint)
 
-        // środek: wykres prędkości z ostatnich minut
-        val gTop = content.top + rowH + 2f * dp
-        val gBot = content.bottom - h * 0.30f - 2f * dp
-        drawChart(c, content.left, gTop, content.right, gBot, th.accent)
+        drawBars(c, content.left, content.top + topH + 3f * dp, content.right, content.bottom, th)
+    }
 
-        // dół: czas jazdy, średnia, maksimum z ikonami
-        val avg = if (ms > 0) dist / (ms / 1000.0) * 3.6 else 0.0
-        val texts = listOf(
-            fmtDur(ms),
-            String.format(Locale.US, "%.0f km/h", avg),
-            String.format(Locale.US, "%.0f km/h", mx * 3.6f)
-        )
-        small.color = Palette.alpha(th.text, 0xE6)
-        stroke.color = th.accent
-        var ts = h * 0.24f
-        val inner = 4f * dp
-        val minGap = 6f * dp
-        small.textSize = ts
-        fun total(): Float = texts.sumOf { (ts + inner + small.measureText(it)).toDouble() }.toFloat() + 2f * minGap
-        var guard = 0
-        while (total() > w && guard++ < 6) {
-            ts *= w / total() * 0.98f
-            small.textSize = ts
+    private fun speedColor(kmh: Float): Int = when {
+        kmh < 40f -> 0xFF3DDC84.toInt()
+        kmh < 70f -> 0xFFB6DC3A.toInt()
+        kmh < 100f -> 0xFFFFC93C.toInt()
+        kmh < 130f -> 0xFFFF9A3C.toInt()
+        else -> 0xFFFF5B5B.toInt()
+    }
+
+    private val altPath = Path()
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** 60 słupków po 30 s (30 min), kolor wg prędkości; w tle profil wysokości. */
+    private fun drawBars(c: Canvas, l: Float, t: Float, r: Float, b: Float, th: Theme) {
+        if (b - t < 8f * dp) return
+        val hs = TripState.history()
+        val al = TripState.historyAlt()
+        chartPaint.color = Palette.alpha(th.text, 0x30)
+        chartPaint.strokeWidth = 1f * dp
+        c.drawLine(l, b - 0.5f * dp, r, b - 0.5f * dp, chartPaint)
+        if (hs.isEmpty()) return
+        val slotW = (r - l) / 60f
+        val x0 = r - hs.size * slotW
+        val top = t + 1f * dp
+        val ch = b - top - 1f * dp
+        // wysokość
+        var mn = Double.MAX_VALUE
+        var mxa = -Double.MAX_VALUE
+        for (a in al) { if (a < mn) mn = a; if (a > mxa) mxa = a }
+        val range = maxOf(mxa - mn, 15.0)
+        if (al.size >= 2) {
+            altPath.reset()
+            for (i in al.indices) {
+                val x = x0 + (i + 0.5f) * slotW
+                val y = b - (0.12f + 0.55f * ((al[i] - mn) / range).toFloat()) * ch
+                if (i == 0) { altPath.moveTo(x, b); altPath.lineTo(x, y) } else altPath.lineTo(x, y)
+            }
+            altPath.lineTo(x0 + (al.size - 0.5f) * slotW, b)
+            altPath.close()
+            fillPaint.color = Palette.alpha(th.text, 0x26)
+            c.drawPath(altPath, fillPaint)
         }
-        val itemsW = texts.sumOf { (ts + inner + small.measureText(it)).toDouble() }.toFloat()
-        val gap = ((w - itemsW) / 2f).coerceAtLeast(minGap)
-        val f = small.fontMetrics
-        val cy = content.bottom - (f.descent - f.ascent) / 2f
-        var x = content.left
-        for ((i, t) in texts.withIndex()) {
-            drawIcon(c, i, x + ts / 2f, cy, ts)
-            x += ts + inner
-            drawText(c, t, x, cy - (f.ascent + f.descent) / 2f, small)
-            x += small.measureText(t) + gap
+        // słupki
+        val scale = maxOf(hs.max() * 3.6f, 60f)
+        val bw = slotW * 0.78f
+        for (i in hs.indices) {
+            val kmh = hs[i] * 3.6f
+            val bh = ((kmh / scale).coerceIn(0f, 1f) * ch).coerceAtLeast(1.5f * dp)
+            barPaint.color = Palette.alpha(speedColor(kmh), 0xE6)
+            val x = x0 + i * slotW + (slotW - bw) / 2f
+            c.drawRect(x, b - bh, x + bw, b, barPaint)
         }
     }
 

@@ -193,7 +193,7 @@ class LoggerService : Service(), LocationListener {
             dbIo.execute { try { db.finish(tid, e, d, mv, mx) } catch (_: Exception) {} }
         }
         alerts(spd, now)
-        TripState.pushSpeed(spd, now)
+        TripState.pushSpeed(spd, now, if (loc.hasAltitude()) loc.altitude else Double.NaN)
         TripState.speed = spd
         last = loc
         publish()
@@ -218,7 +218,7 @@ class LoggerService : Service(), LocationListener {
         val pt0 = point(loc, spd, now)
         val tid0 = tripId
         dbIo.execute { try { db.addPoint(tid0, pt0) } catch (_: Exception) {} }
-        TripState.pushSpeed(spd, now)
+        TripState.pushSpeed(spd, now, if (loc.hasAltitude()) loc.altitude else Double.NaN)
         publish()
     }
 
