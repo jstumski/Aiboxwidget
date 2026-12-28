@@ -292,16 +292,16 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         TextFit.singleLine(tempPaint, "-00°C", w * 0.27f, topH * 0.56f, topH * 0.56f)
         val tw0 = tempPaint.measureText("-00°C")
         val ext = WeatherIcons.rightExtent(code, day)
-        val iconS = minOf(topH * 0.86f, w * 0.26f)
         val iconRight = right - tw0 - gapI
-        val iconLeft = iconRight - (ext + 0.42f) * iconS
 
         val clockH = topH * 0.80f
-        val clockMaxW = (iconLeft - gapI - content.left).coerceAtLeast(w * 0.25f)
-        TextFit.singleLine(timePaint, "00:00", clockMaxW, clockH, clockH)
+        TextFit.singleLine(timePaint, "00:00", w * 0.47f, clockH, clockH)
         val tf = timePaint.fontMetrics
         timePaint.textAlign = Paint.Align.LEFT
         drawText(c, time, content.left, axisY - (tf.ascent + tf.descent) / 2f, timePaint)
+        val clockW = timePaint.measureText(time)
+        val availI = iconRight - (content.left + clockW + gapI)
+        val iconS = minOf(topH * 0.86f, w * 0.26f, availI / (ext + 0.42f)).coerceAtLeast(w * 0.15f)
 
         tempPaint.textAlign = Paint.Align.RIGHT
         val tpf = tempPaint.fontMetrics
