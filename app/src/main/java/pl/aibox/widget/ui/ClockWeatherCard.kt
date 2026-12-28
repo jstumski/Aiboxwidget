@@ -199,6 +199,7 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
         val variant = context.getSharedPreferences("cache", Context.MODE_PRIVATE).getInt("cw_variant", 0)
         if (variant == 1) { drawClockFirst(c, w, h); return }
         if (variant == 2) { drawWeatherFirst(c, w, h); return }
+        if (variant == 3) { drawBands(c, w, h); return }
         val gap = 8f * dp
         val now = Calendar.getInstance()
         val time = String.format(Locale.US, "%02d:%02d", now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
@@ -262,6 +263,134 @@ class ClockWeatherCard(context: Context) : NeonCard(context, "Zegar i pogoda", P
     }
 
     /** Wariant B: zegar dominuje, jedna linia z pogodą pod spodem. */
+    private fun split2(t: String): Pair<String, String>? {
+        val idx = t.indices.filter { t[it] == ' ' || t[it] == '-' }.filter { it > 0 && it < t.length - 1 }
+        if (idx.isEmpty()) return null
+        val best = idx.minByOrNull { Math.abs(it - (t.length - it - 1)) } ?: return null
+        return if (t[best] == '-') t.substring(0, best + 1) to t.substring(best + 1).trim()
+        else t.substring(0, best) to t.substring(best + 1).trim()
+    }
+
+    private val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** Wariant D: trzy pasy. Góra: zegar + opis | ikona + temperatura; środek: wysokość; dół: tablica miejscowości. */
+    private fun drawBands(c: Canvas, w: Float, h: Float) {
+        val th = Themes.current
+        val topH = h * 0.50f
+        val stripH = h * 0.13f
+        val gap = 3f * dp
+        val now = Calendar.getInstance()
+        val time = String.format(Locale.US, "%02d:%02d", now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
+
+        // zegar
+        val clockH = topH * 0.56f
+        TextFit.singleLine(timePaint, "00:00", w * 0.62f, clockH, clockH)
+        val tf = timePaint.fontMetrics
+        timePaint.textAlign = Paint.Align.LEFT
+        drawText(c, time, content.left, content.top + clockH / 2f - (tf.ascent + tf.descent) / 2f, timePaint)
+
+        // prawa kolumna: ikona i temperatura wyrównane do prawej
+        val right = content.right - 4f * dp
+        val iconS = minOf(topH * 0.58f, w * 0.34f)
+        val icx = right - WeatherIcons.rightExtent(code, day) * iconS
+        WeatherIcons.draw(c, code, day, icx, content.top + topH * 0.27f, iconS)
+        val tempText = temp?.let { "$it°C" } ?: "--°"
+        TextFit.singleLine(tempPaint, "-00°C", w * 0.32f, topH * 0.28f, topH * 0.28f)
+        tempPaint.textAlign = Paint.Align.RIGHT
+        val tpf = tempPaint.fontMetrics
+        val baseY = content.top + topH - 3f * dp
+        drawText(c, tempText, right, baseY - tpf.descent, tempPaint)
+        tempPaint.textAlign = Paint.Align.LEFT
+
+        // opis pogody pod zegarem, do lewej, ostatnia linia tuż nad linią podziału
+        val desc = status ?: Api.describe(code)
+        val dw = w * 0.56f
+        val maxS = topH * 0.19f
+        var lines = listOf(desc)
+        var ds = TextFit.singleLine(hiloPaint, desc, dw, maxS, maxS)
+        if (ds < topH * 0.15f) {
+            split2(desc)?.let { (a, b) ->
+                val s2 = minOf(TextFit.singleLine(hiloPaint, a, dw, maxS, maxS), TextFit.singleLine(hiloPaint, b, dw, maxS, maxS))
+                if (s2 > ds) { ds = s2; lines = listOf(a, b) }
+            }
+        }
+        hiloPaint.textSize = ds
+        hiloPaint.textAlign = Paint.Align.LEFT
+        val hf = hiloPaint.fontMetrics
+        val lh = (hf.descent - hf.ascent) * 1.02f
+        for ((i, ln) in lines.withIndex()) {
+            val y = baseY - hf.descent - (lines.size - 1 - i) * lh
+            drawText(c, ln, content.left, y, hiloPaint)
+        }
+
+        // linia podziału
+        bandPaint.style = Paint.Style.STROKE
+        bandPaint.strokeWidth = 1f * dp
+        bandPaint.color = Palette.alpha(th.weatherText, 0x50)
+        c.drawLine(content.left, content.top + topH, content.right, content.top + topH, bandPaint)
+
+        // pas środkowy: wysokość n.p.m.
+        val a = alt
+        if (a != null) {
+            val txt = Math.round(a).toString() + " m"
+            hiloBig.color = Palette.alpha(th.weatherText, 0xFF)
+            hiloBig.textSize = (stripH * 0.62f).coerceAtLeast(10f * sp)
+            hiloBig.textAlign = Paint.Align.LEFT
+            val ms = hiloBig.textSize * 1.05f
+            val ay = content.top + topH + stripH / 2f
+            drawMountain(c, content.left + ms * 0.5f, ay, ms, hiloBig.color)
+            val f = hiloBig.fontMetrics
+            drawText(c, txt, content.left + ms * 1.15f, ay - (f.ascent + f.descent) / 2f, hiloBig)
+        }
+
+        // pas dolny: tablica miejscowości na całą szerokość, dwie linie dla długich nazw
+        val pt = content.top + topH + stripH + gap
+        val pb = content.bottom
+        val ph = pb - pt
+        if (ph < 12f * dp) return
+        val rr = (ph * 0.12f).coerceAtMost(10f * dp)
+        plateRect.set(content.left, pt, content.right, pb)
+        platePaint.style = Paint.Style.FILL
+        platePaint.color = 0xFFFFFFFF.toInt()
+        c.drawRoundRect(plateRect, rr, rr, platePaint)
+        platePaint.style = Paint.Style.STROKE
+        platePaint.strokeWidth = (ph * 0.045f).coerceAtLeast(1.5f * dp)
+        platePaint.color = 0xFF111111.toInt()
+        plateRect.inset(platePaint.strokeWidth * 1.4f, platePaint.strokeWidth * 1.4f)
+        c.drawRoundRect(plateRect, rr * 0.7f, rr * 0.7f, platePaint)
+        platePaint.style = Paint.Style.FILL
+        val name = city.ifEmpty { "—" }
+        val aw = w - 2f * (ph * 0.14f)
+        var one = TextFit.singleLine(plateText, name, aw, ph * 0.66f, ph * 0.66f)
+        var plines = listOf(name)
+        var ps = one
+        if (one < ph * 0.40f) {
+            split2(name)?.let { (x, y) ->
+                val s2 = minOf(TextFit.singleLine(plateText, x, aw, ph * 0.36f, ph * 0.36f), TextFit.singleLine(plateText, y, aw, ph * 0.36f, ph * 0.36f))
+                if (s2 > one) { ps = s2; plines = listOf(x, y) }
+            }
+        }
+        plateText.textSize = ps
+        plateText.textAlign = Paint.Align.CENTER
+        val pf = plateText.fontMetrics
+        val pcx = content.centerX()
+        if (plines.size == 2) {
+            val l2 = (pf.descent - pf.ascent) * 1.0f
+            val cy0 = pt + ph / 2f - l2 / 2f
+            drawText(c, plines[0], pcx, cy0 - (pf.ascent + pf.descent) / 2f, plateText)
+            drawText(c, plines[1], pcx, cy0 + l2 - (pf.ascent + pf.descent) / 2f, plateText)
+        } else if (plateText.measureText(name) <= aw + 1f) {
+            drawText(c, name, pcx, pt + ph / 2f - (pf.ascent + pf.descent) / 2f, plateText)
+        } else {
+            plateText.textAlign = Paint.Align.LEFT
+            TextFit.singleLine(plateText, name, aw * 100f, ph * 0.5f, ph * 0.5f)
+            val f2 = plateText.fontMetrics
+            infoM.draw(c, name, plateText, content.left + ph * 0.14f, pt + ph / 2f - (f2.ascent + f2.descent) / 2f, aw, dp, false, null)
+            if (infoM.active) postInvalidateOnAnimation()
+        }
+        plateText.textAlign = Paint.Align.LEFT
+    }
+
     private fun drawClockFirst(c: Canvas, w: Float, h: Float) {
         val (time, date, _) = nowParts()
         val rowA = h * 0.68f

@@ -60,6 +60,15 @@ object WeatherIcons {
         }
     }
 
+    /** Odległość prawej krawędzi rysunku od środka (cx), w jednostkach s: do wyrównania ikony do prawej krawędzi. */
+    fun rightExtent(code: Int, day: Boolean): Float = when (code) {
+        0, 1 -> if (day) 0.47f else 0.30f
+        2 -> if (day) 0.51f else 0.40f
+        45, 48 -> 0.42f
+        in 51..67, in 80..82, 71, 73, 75, 77, 85, 86, 95, 96, 99 -> 0.38f
+        else -> 0.40f
+    }
+
     private fun sun(c: Canvas, cx: Float, cy: Float, r: Float) {
         fill.color = SUN
         c.drawCircle(cx, cy, r, fill)

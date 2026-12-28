@@ -138,10 +138,10 @@ class SettingsActivity : Activity() {
         add(toggle("Kontur czcionek", Themes.outline) { Themes.setOutline(this, it) })
 
         add(header("Wygląd modułów"))
-        add(link("Zegar i pogoda", listOf("A · obecny", "B · zegar dominuje", "C · pogoda dominuje")[prefs.getInt("cw_variant", 0).coerceIn(0, 2)]) {
+        add(link("Zegar i pogoda", listOf("A · obecny", "B · zegar dominuje", "C · pogoda dominuje", "D · trzy pasy")[prefs.getInt("cw_variant", 0).coerceIn(0, 3)]) {
             AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle("Zegar i pogoda")
-                .setSingleChoiceItems(listOf("A · obecny", "B · zegar dominuje", "C · pogoda dominuje").toTypedArray(), prefs.getInt("cw_variant", 0).coerceIn(0, 2)) { d, which ->
+                .setSingleChoiceItems(listOf("A · obecny", "B · zegar dominuje", "C · pogoda dominuje", "D · trzy pasy").toTypedArray(), prefs.getInt("cw_variant", 0).coerceIn(0, 3)) { d, which ->
                     prefs.edit().putInt("cw_variant", which).apply()
                     d.dismiss()
                     build()
