@@ -413,9 +413,11 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
                 }
                 var res: Cover? = null
                 var failed = false
-                for ((x, y) in pairs) {
+                for ((idx, xy) in pairs.withIndex()) {
+                    val (x, y) = xy
+                    if (wantKey != key) break
                     try {
-                        val h = Api.trackCover(x, y)
+                        val h = Api.trackCover(x, y, idx == 0) { wantKey != key }
                         if (h != null) {
                             val b = decode(h.url)
                             if (b != null) { res = Cover(b, h.artist, h.track); break }
