@@ -298,9 +298,12 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
         }
         val origArtist = artist
         val origTitle = title
-        trackCoverFor(artist, title, bmp)?.let {
-            bmp = it.bmp; srcLabel = "iTunes"
-            title = it.track; artist = it.artist
+        val tcv = trackCoverFor(artist, title, bmp)
+        if (tcv != null) {
+            bmp = tcv.bmp; srcLabel = "iTunes"
+            title = tcv.track; artist = tcv.artist
+        } else {
+            coverStatus[wantKey]?.let { srcLabel = (if (srcLabel.isEmpty()) "" else "$srcLabel · ") + "iTunes: $it" }
         }
         val junk = Regex("^[A-Z0-9]+(_[A-Z0-9]+)+$").matches(title.trim())
         if (junk) { title = "Na antenie"; artist = "" }
@@ -354,6 +357,8 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
     private val coverBusy = HashSet<String>()
     private val coverIo = Executors.newSingleThreadExecutor()
     @Volatile private var wantKey = ""
+    private val coverStatus = HashMap<String, String>()
+    private val coverFails = HashMap<String, Int>()
 
     /** Czy obraz wygląda na logo stacji: jednolite tło na całym brzegu. */
     private fun looksLikeLogo(b: Bitmap): Boolean = try {
@@ -406,6 +411,7 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
         val now = System.currentTimeMillis()
         covers[key]?.let { if (now < it.until) return it.c }
         if (coverBusy.add(key)) {
+            coverStatus[key] = "szukam…"
             coverIo.execute {
                 if (wantKey != key) {
                     ui.post { coverBusy.remove(key) }
@@ -430,7 +436,10 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
                 ui.post {
                     if (covers.size > 15) covers.clear()
                     val t = System.currentTimeMillis()
-                    covers[key] = CEntry(res, if (res != null) Long.MAX_VALUE else t + (if (failed) 10_000L else 45_000L))
+                    val fc = if (failed) (coverFails[key] ?: 0) + 1 else 0
+                    coverFails[key] = fc
+                    coverStatus[key] = if (res != null) "ok" else if (failed) "błąd sieci" else "brak w iTunes"
+                    covers[key] = CEntry(res, if (res != null) Long.MAX_VALUE else t + (if (failed) minOf(3_000L * fc, 15_000L) else 45_000L))
                     coverBusy.remove(key)
                     render()
                 }
