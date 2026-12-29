@@ -302,8 +302,6 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
         if (tcv != null) {
             bmp = tcv.bmp; srcLabel = "iTunes"
             title = tcv.track; artist = tcv.artist
-        } else {
-            coverStatus[wantKey]?.let { srcLabel = (if (srcLabel.isEmpty()) "" else "$srcLabel · ") + "iTunes: $it" }
         }
         val junk = Regex("^[A-Z0-9]+(_[A-Z0-9]+)+$").matches(title.trim())
         if (junk) { title = "Na antenie"; artist = "" }
@@ -354,8 +352,8 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
     private class CEntry(val c: Cover?, val until: Long)
 
     private val covers = HashMap<String, CEntry>()
-    private val coverBusy = HashSet<String>()
-    private val coverIo = Executors.newSingleThreadExecutor()
+    private val coverBusy = HashMap<String, Long>()
+    private val coverIo = Executors.newFixedThreadPool(2)
     @Volatile private var wantKey = ""
     private val coverStatus = HashMap<String, String>()
     private val coverFails = HashMap<String, Int>()
@@ -410,7 +408,10 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
         wantKey = key
         val now = System.currentTimeMillis()
         covers[key]?.let { if (now < it.until) return it.c }
-        if (coverBusy.add(key)) {
+        val busySince = coverBusy[key]
+        if (busySince != null && now - busySince > 25_000L) coverBusy.remove(key)
+        if (coverBusy[key] == null) {
+            coverBusy[key] = now
             coverStatus[key] = "szukam…"
             coverIo.execute {
                 if (wantKey != key) {
@@ -429,7 +430,7 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
                             if (b != null) { res = Cover(b, h.artist, h.track); break }
                             failed = true
                         }
-                    } catch (_: Exception) {
+                    } catch (_: Throwable) {
                         failed = true
                     }
                 }
