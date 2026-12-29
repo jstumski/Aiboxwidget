@@ -457,8 +457,10 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         chartPaint.strokeWidth = 1f * dp
         c.drawLine(l, b - 0.5f * dp, r, b - 0.5f * dp, chartPaint)
         if (hs.isEmpty()) return
-        val slotW = (r - l) / 60f
-        val x0 = r - hs.size * slotW
+        // słupki rosną od lewej i od razu zajmują min. 24 miejsca (6 min), potem zagęszczają się do 30 min
+        val slots = maxOf(hs.size, 24)
+        val slotW = (r - l) / slots
+        val x0 = l
         val top = t + 1f * dp
         val ch = b - top - 1f * dp
         // wysokość

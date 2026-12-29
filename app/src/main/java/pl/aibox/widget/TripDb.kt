@@ -32,8 +32,8 @@ object TripState {
     @Volatile var lastMs = 0L
     @Volatile var lastMax = 0f
 
-    private const val N = 60
-    private const val SLOT = 30_000L
+    private const val N = 120
+    private const val SLOT = 15_000L
     private val hist = FloatArray(N)
     private val histAlt = DoubleArray(N)
     private var cnt = 0
@@ -45,7 +45,7 @@ object TripState {
 
     @Synchronized fun clearHist() { cnt = 0; slotStart = 0L; sSum = 0f; sAlt = 0.0; sN = 0 }
 
-    /** Próbki prędkości (m/s) i wysokości do wykresu: średnia z 30-sekundowych odcinków, 60 odcinków = 30 min. */
+    /** Próbki prędkości (m/s) i wysokości do wykresu: średnia z 15-sekundowych odcinków, 120 odcinków = 30 min. */
     @Synchronized fun pushSpeed(v: Float, now: Long, alt: Double = Double.NaN) {
         if (!alt.isNaN()) lastAlt = alt
         if (slotStart == 0L) slotStart = now
