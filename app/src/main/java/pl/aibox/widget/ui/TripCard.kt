@@ -2,6 +2,9 @@ package pl.aibox.widget.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -10,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
+import pl.aibox.widget.TripDb
 import pl.aibox.widget.TripState
 import pl.aibox.widget.fmtDur
 import pl.aibox.widget.fmtKm
@@ -43,6 +47,7 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
     private val ticker = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
+            maybeLoadProfile()
             invalidate()
             ticker.postDelayed(this, 1000L)
         }
@@ -301,7 +306,8 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         dotPaint.color = if (active) (if (pulse) 0xFFFF3B30.toInt() else 0x66FF3B30) else muted
         c.drawCircle(content.right - 3f * dp, content.top + 4f * dp, 3f * dp, dotPaint)
 
-        drawBars(c, content.left, content.top + topH + 3f * dp, content.right, content.bottom, th)
+        if (variant == 3) drawProfile(c, content.left, content.top + topH + 3f * dp, content.right, content.bottom, th, active)
+        else drawBars(c, content.left, content.top + topH + 3f * dp, content.right, content.bottom, th)
     }
 
     private fun speedColor(kmh: Float): Int = when {
@@ -310,6 +316,133 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         kmh < 100f -> 0xFFFFC93C.toInt()
         kmh < 130f -> 0xFFFF9A3C.toInt()
         else -> 0xFFFF5B5B.toInt()
+    }
+
+    private class Profile(val v: FloatArray, val avg: Float, val max: Float, val maxIdx: Int, val stops: List<Float>)
+
+    @Volatile private var profile: Profile? = null
+    @Volatile private var profLoading = false
+    private var profAt = 0L
+    private val profIo = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val tripDb by lazy { TripDb(context) }
+
+    private fun maybeLoadProfile() {
+        val variant = context.getSharedPreferences("cache", Context.MODE_PRIVATE).getInt("trip_variant", 2)
+        if (variant != 3 || profLoading) return
+        val now = SystemClock.uptimeMillis()
+        val every = if (TripState.active) 20_000L else 120_000L
+        if (profAt != 0L && now - profAt < every) return
+        profAt = now
+        profLoading = true
+        profIo.execute {
+            try { profile = buildProfile() } catch (_: Throwable) {} finally { profLoading = false }
+            postInvalidate()
+        }
+    }
+
+    private fun buildProfile(): Profile? {
+        val t = tripDb.trips().firstOrNull() ?: return null
+        val pts = tripDb.points(t.id)
+        if (pts.size < 3) return null
+        val cum = DoubleArray(pts.size)
+        val r = FloatArray(1)
+        for (i in 1 until pts.size) {
+            android.location.Location.distanceBetween(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon, r)
+            cum[i] = cum[i - 1] + (if (r[0] < 300f) r[0] else 0f)
+        }
+        val total = cum.last()
+        if (total < 100.0) return null
+        val n = 100
+        val sum = FloatArray(n)
+        val cnt = IntArray(n)
+        val stops = ArrayList<Float>()
+        for (i in pts.indices) {
+            val b = ((cum[i] / total) * n).toInt().coerceIn(0, n - 1)
+            if (pts[i].spd > 0.6f) { sum[b] += pts[i].spd * 3.6f; cnt[b]++ }
+            if (i > 0 && pts[i].t - pts[i - 1].t > 90_000L) stops += (cum[i] / total).toFloat()
+        }
+        val v = FloatArray(n)
+        var last = 0f
+        var mx = 0f
+        var mi = 0
+        for (i in 0 until n) {
+            if (cnt[i] > 0) last = sum[i] / cnt[i]
+            v[i] = last
+            if (v[i] > mx) { mx = v[i]; mi = i }
+        }
+        val avg = if (t.moving > 0) (t.dist / (t.moving / 1000.0) * 3.6).toFloat() else 0f
+        return Profile(v, avg, mx, mi, stops)
+    }
+
+    private val profFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val profLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val profPath = Path()
+    private val profArea = Path()
+
+    /** Profil prędkości całej trasy od startu: oś pozioma = przejechany dystans. */
+    private fun drawProfile(c: Canvas, l: Float, t: Float, r: Float, b: Float, th: Theme, active: Boolean) {
+        if (b - t < 10f * dp) return
+        chartPaint.color = Palette.alpha(th.text, 0x30)
+        chartPaint.strokeWidth = 1f * dp
+        c.drawLine(l, b - 0.5f * dp, r, b - 0.5f * dp, chartPaint)
+        val p = profile ?: return
+        val n = p.v.size
+        val top = t + 4f * dp
+        val ch = b - top - 2f * dp
+        val scale = maxOf(p.max * 1.1f, 60f)
+        val sw = (r - l) / n
+        profArea.reset(); profPath.reset()
+        profArea.moveTo(l, b)
+        for (i in 0 until n) {
+            val x = l + (i + 0.5f) * sw
+            val y = b - (p.v[i] / scale).coerceIn(0f, 1f) * ch
+            if (i == 0) { profArea.lineTo(l, y); profPath.moveTo(l, y) }
+            profArea.lineTo(x, y); profPath.lineTo(x, y)
+        }
+        val lastY = b - (p.v[n - 1] / scale).coerceIn(0f, 1f) * ch
+        profArea.lineTo(r, lastY); profPath.lineTo(r, lastY)
+        profArea.lineTo(r, b); profArea.close()
+        val stopsKmh = floatArrayOf(0f, 40f, 70f, 100f, 130f)
+        val cols = intArrayOf(0xFF3DDC84.toInt(), 0xFFB6DC3A.toInt(), 0xFFFFC93C.toInt(), 0xFFFF9A3C.toInt(), 0xFFFF5B5B.toInt())
+        val pos = ArrayList<Float>()
+        val cl = ArrayList<Int>()
+        for (i in stopsKmh.indices) {
+            val q = stopsKmh[i] / scale
+            if (q <= 1f) { pos += q; cl += cols[i] }
+        }
+        if (pos.size < 2) { pos += 1f; cl += cl.last() }
+        profFill.shader = LinearGradient(0f, b, 0f, top, cl.toIntArray(), pos.toFloatArray(), Shader.TileMode.CLAMP)
+        profFill.alpha = 0xD0
+        c.drawPath(profArea, profFill)
+        profLine.color = Palette.alpha(th.text, 0xC0)
+        profLine.strokeWidth = 1.6f * dp
+        c.drawPath(profPath, profLine)
+        // średnia
+        if (p.avg > 0f) {
+            val ay = b - (p.avg / scale).coerceIn(0f, 1f) * ch
+            profLine.color = 0xFF4F8FE0.toInt()
+            profLine.strokeWidth = 1.5f * dp
+            profLine.pathEffect = DashPathEffect(floatArrayOf(6f * dp, 4f * dp), 0f)
+            c.drawLine(l, ay, r, ay, profLine)
+            profLine.pathEffect = null
+        }
+        // maksimum: flaga
+        val mx = l + (p.maxIdx + 0.5f) * sw
+        val my = b - (p.max / scale).coerceIn(0f, 1f) * ch
+        dotPaint.color = 0xFFFF9A3C.toInt()
+        c.drawCircle(mx, my, 3.5f * dp, dotPaint)
+        // postoje
+        dotPaint.color = Palette.alpha(th.text, 0x70)
+        for (sp in p.stops) c.drawRect(l + sp * (r - l) - 1f * dp, b - 6f * dp, l + sp * (r - l) + 1f * dp, b, dotPaint)
+        // bieżąca pozycja
+        if (active) {
+            val pulse = (SystemClock.uptimeMillis() / 500L) % 2L == 0L
+            dotPaint.color = if (pulse) 0xFFFFFFFF.toInt() else 0xFFCCCCCC.toInt()
+            c.drawCircle(r - 3f * dp, lastY, 4.5f * dp, dotPaint)
+        }
     }
 
     private val altPath = Path()

@@ -230,11 +230,11 @@ class SettingsActivity : Activity() {
             prefs.edit().putBoolean("logger", it).apply()
             if (it) LoggerService.start(this) else LoggerService.stop(this)
         })
-        val vn = listOf("A · kafelki", "B · prędkość", "C · wykres")
-        add(link("Wygląd modułu Trasa", vn[prefs.getInt("trip_variant", 2).coerceIn(0, 2)]) {
+        val vn = listOf("A · kafelki", "B · prędkość", "C · wykres", "D · profil trasy")
+        add(link("Wygląd modułu Trasa", vn[prefs.getInt("trip_variant", 2).coerceIn(0, 3)]) {
             AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle("Wygląd modułu Trasa")
-                .setSingleChoiceItems(vn.toTypedArray(), prefs.getInt("trip_variant", 2).coerceIn(0, 2)) { d, which ->
+                .setSingleChoiceItems(vn.toTypedArray(), prefs.getInt("trip_variant", 2).coerceIn(0, 3)) { d, which ->
                     prefs.edit().putInt("trip_variant", which).apply()
                     d.dismiss()
                     build()
