@@ -258,6 +258,7 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         val variant = context.getSharedPreferences("cache", Context.MODE_PRIVATE).getInt("trip_variant", 2)
         if (variant == 0) { drawTiles(c, th, active, dist, ms, mx); return }
         if (variant == 1) { drawSpeed(c, th, active, dist, ms, mx); return }
+        if (variant == 4) { drawPlates(c, th, active, dist, ms, mx); return }
 
         // kompakt (karta ok. 19% wysokości): u góry dystans, prędkość i szczegóły, pod spodem słupki 30 min
         val topH = h * 0.44f
@@ -308,6 +309,58 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
 
         if (variant == 3) drawProfile(c, content.left, content.top + topH + 3f * dp, content.right, content.bottom, th, active)
         else drawBars(c, content.left, content.top + topH + 3f * dp, content.right, content.bottom, th)
+    }
+
+    /** Wariant E: cztery duże plakietki 2x2 (dystans, czas, średnia, max), bez wykresu. */
+    private fun drawPlates(c: Canvas, th: Theme, active: Boolean, dist: Double, ms: Long, mx: Float) {
+        val w = content.width()
+        val h = content.height()
+        val g = 4f * dp
+        val tw = (w - g) / 2f
+        val th2 = (h - g) / 2f
+        val avg = if (ms > 0) dist / (ms / 1000.0) * 3.6 else 0.0
+        val vals = listOf(
+            String.format(Locale("pl", "PL"), "%.1f", dist / 1000.0), fmtDur(ms),
+            String.format(Locale.US, "%.0f", avg), String.format(Locale.US, "%.0f", mx * 3.6f)
+        )
+        val units = listOf("km", "h", "km/h", "km/h")
+        val cols = intArrayOf(0xFF3DDC84.toInt(), 0xFF5EA8FF.toInt(), 0xFFFFC93C.toInt(), 0xFFFF7A3C.toInt())
+        val icons = intArrayOf(3, 0, 1, 2)
+        val pad = 6f * dp
+        val isz = th2 * 0.46f
+        unit.textSize = th2 * 0.27f
+        val uw = units.maxOf { unit.measureText(it) }
+        val numX = 3f * dp + pad + isz + pad
+        val avail = tw - numX - uw - pad * 2f
+        big.typeface = if (th.bold) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        var sz = th2 * 0.74f
+        for (v in vals) { sz = minOf(sz, TextFit.singleLine(big, v, avail, th2 * 0.74f, th2 * 0.74f)) }
+        big.textSize = sz
+        val bf = big.fontMetrics
+        val uf = unit.fontMetrics
+        for (i in 0 until 4) {
+            val l = content.left + (i % 2) * (tw + g)
+            val t = content.top + (i / 2) * (th2 + g)
+            tileRect.set(l, t, l + tw, t + th2)
+            dotPaint.color = Palette.alpha(th.text, 0x1C)
+            c.drawRoundRect(tileRect, 8f * dp, 8f * dp, dotPaint)
+            tileRect.set(l, t + th2 * 0.16f, l + 3f * dp, t + th2 * 0.84f)
+            dotPaint.color = cols[i]
+            c.drawRoundRect(tileRect, 1.5f * dp, 1.5f * dp, dotPaint)
+            val cy = t + th2 / 2f
+            stroke.color = cols[i]
+            drawIcon(c, icons[i], l + 3f * dp + pad + isz / 2f, cy, isz)
+            big.color = th.time
+            big.textAlign = Paint.Align.LEFT
+            drawText(c, vals[i], l + numX, cy - (bf.ascent + bf.descent) / 2f, big)
+            unit.color = cols[i]
+            unit.textAlign = Paint.Align.RIGHT
+            drawText(c, units[i], l + tw - pad, cy - (uf.ascent + uf.descent) / 2f, unit)
+            unit.textAlign = Paint.Align.LEFT
+        }
+        val pulse = active && (SystemClock.uptimeMillis() / 600L) % 2L == 0L
+        dotPaint.color = if (active) (if (pulse) 0xFFFF3B30.toInt() else 0x66FF3B30) else Palette.alpha(th.text, 0xB0)
+        c.drawCircle(content.right - 3f * dp, content.top - 1f * dp, 2.5f * dp, dotPaint)
     }
 
     private fun speedColor(kmh: Float): Int = when {

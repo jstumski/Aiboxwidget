@@ -138,10 +138,10 @@ class SettingsActivity : Activity() {
         add(toggle("Kontur czcionek", Themes.outline) { Themes.setOutline(this, it) })
 
         add(header("Wygląd modułów"))
-        add(link("Zegar i pogoda", listOf("A · obecny", "B · zegar dominuje", "C · pogoda dominuje", "D · trzy pasy")[prefs.getInt("cw_variant", 0).coerceIn(0, 3)]) {
+        add(link("Zegar i pogoda", listOf("A · obecny", "B · zegar dominuje", "C · pogoda dominuje", "D · trzy pasy")[prefs.getInt("cw_variant", 0).coerceIn(0, 4)]) {
             AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle("Zegar i pogoda")
-                .setSingleChoiceItems(listOf("A · obecny", "B · zegar dominuje", "C · pogoda dominuje", "D · trzy pasy").toTypedArray(), prefs.getInt("cw_variant", 0).coerceIn(0, 3)) { d, which ->
+                .setSingleChoiceItems(listOf("A · obecny", "B · zegar dominuje", "C · pogoda dominuje", "D · trzy pasy").toTypedArray(), prefs.getInt("cw_variant", 0).coerceIn(0, 4)) { d, which ->
                     prefs.edit().putInt("cw_variant", which).apply()
                     d.dismiss()
                     build()
@@ -230,11 +230,11 @@ class SettingsActivity : Activity() {
             prefs.edit().putBoolean("logger", it).apply()
             if (it) LoggerService.start(this) else LoggerService.stop(this)
         })
-        val vn = listOf("A · kafelki", "B · prędkość", "C · wykres", "D · profil trasy")
-        add(link("Wygląd modułu Trasa", vn[prefs.getInt("trip_variant", 2).coerceIn(0, 3)]) {
+        val vn = listOf("A · kafelki", "B · prędkość", "C · wykres", "D · profil trasy", "E · plakietki")
+        add(link("Wygląd modułu Trasa", vn[prefs.getInt("trip_variant", 2).coerceIn(0, 4)]) {
             AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle("Wygląd modułu Trasa")
-                .setSingleChoiceItems(vn.toTypedArray(), prefs.getInt("trip_variant", 2).coerceIn(0, 3)) { d, which ->
+                .setSingleChoiceItems(vn.toTypedArray(), prefs.getInt("trip_variant", 2).coerceIn(0, 4)) { d, which ->
                     prefs.edit().putInt("trip_variant", which).apply()
                     d.dismiss()
                     build()
