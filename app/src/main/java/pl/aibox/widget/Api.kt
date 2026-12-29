@@ -19,8 +19,8 @@ object Api {
 
     private fun get(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 6_000
-        c.readTimeout = 6_000
+        c.connectTimeout = 3_000
+        c.readTimeout = 3_000
         c.setRequestProperty("User-Agent", "AiboxWidget/1.0 (Android)")
         try {
             if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")

@@ -409,7 +409,7 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
         val now = System.currentTimeMillis()
         covers[key]?.let { if (now < it.until) return it.c }
         val busySince = coverBusy[key]
-        if (busySince != null && now - busySince > 25_000L) coverBusy.remove(key)
+        if (busySince != null && now - busySince > 8_000L) coverBusy.remove(key)
         if (coverBusy[key] == null) {
             coverBusy[key] = now
             coverStatus[key] = "szukam…"
@@ -520,8 +520,8 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
         return try {
             val raw: ByteArray = if (uri.startsWith("http", true)) {
                 val c = URL(uri).openConnection() as HttpURLConnection
-                c.connectTimeout = 8_000
-                c.readTimeout = 8_000
+                c.connectTimeout = 4_000
+                c.readTimeout = 4_000
                 try { c.inputStream.readBytes() } finally { c.disconnect() }
             } else {
                 ctx.contentResolver.openInputStream(Uri.parse(uri))?.use { it.readBytes() } ?: return null
