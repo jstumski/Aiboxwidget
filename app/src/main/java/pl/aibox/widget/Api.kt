@@ -139,25 +139,56 @@ object Api {
         val pa = parts(a)
         val pb = parts(b)
         val steps = if (deep) listOf("PL" to "$a $b", "US" to "$a $b", "PL" to b, "PL" to a) else listOf("PL" to "$a $b", "US" to "$a $b")
+        var err: Throwable? = null
         for ((country, term) in steps) {
             if (cancelled()) return null
-            val q = java.net.URLEncoder.encode(term, "UTF-8")
-            val arr = JSONObject(get("https://itunes.apple.com/search?term=$q&entity=song&limit=25&country=$country"))
-                .optJSONArray("results") ?: continue
-            for (i in 0 until arr.length()) {
-                val r = arr.getJSONObject(i)
-                val ra = parts(r.optString("artistName"))
-                val rt = listOf(norm(clean(r.optString("trackName"))), norm(r.optString("trackName"))).filter { it.length >= 2 }
-                if (ra.isEmpty() || rt.isEmpty()) continue
-                val ok = (mAny(ra, pa) && mAny(rt, pb)) || (mAny(ra, pb) && mAny(rt, pa))
-                if (ok) {
-                    val u = r.optString("artworkUrl100")
-                    if (u.isNotEmpty()) {
-                        return CoverHit(u.replace("100x100bb", "600x600bb"), r.optString("artistName"), clean(r.optString("trackName")).ifEmpty { r.optString("trackName") })
+            try {
+                val q = java.net.URLEncoder.encode(term, "UTF-8")
+                val arr = JSONObject(get("https://itunes.apple.com/search?term=$q&entity=song&limit=25&country=$country"))
+                    .optJSONArray("results") ?: continue
+                for (i in 0 until arr.length()) {
+                    val r = arr.getJSONObject(i)
+                    val ra = parts(r.optString("artistName"))
+                    val rt = listOf(norm(clean(r.optString("trackName"))), norm(r.optString("trackName"))).filter { it.length >= 2 }
+                    if (ra.isEmpty() || rt.isEmpty()) continue
+                    val ok = (mAny(ra, pa) && mAny(rt, pb)) || (mAny(ra, pb) && mAny(rt, pa))
+                    if (ok) {
+                        val u = r.optString("artworkUrl100")
+                        if (u.isNotEmpty()) {
+                            return CoverHit(u.replace("100x100bb", "600x600bb"), r.optString("artistName"), clean(r.optString("trackName")).ifEmpty { r.optString("trackName") })
+                        }
                     }
                 }
+            } catch (t: Throwable) {
+                err = t
             }
         }
+        // zapas: Deezer (bez klucza), gdy iTunes nic nie zwrócił lub nie odpowiada
+        val dz = listOf("artist:\"$a\" track:\"$b\"", "artist:\"$b\" track:\"$a\"") + (if (deep) listOf("$a $b") else emptyList())
+        for (term in dz) {
+            if (cancelled()) return null
+            try {
+                val q = java.net.URLEncoder.encode(term, "UTF-8")
+                val arr = JSONObject(get("https://api.deezer.com/search?q=$q&limit=15")).optJSONArray("data") ?: continue
+                for (i in 0 until arr.length()) {
+                    val r = arr.getJSONObject(i)
+                    val an = r.optJSONObject("artist")?.optString("name") ?: ""
+                    val tn = r.optString("title")
+                    val ra = parts(an)
+                    val rt = listOf(norm(clean(tn)), norm(tn)).filter { it.length >= 2 }
+                    if (ra.isEmpty() || rt.isEmpty()) continue
+                    val ok = (mAny(ra, pa) && mAny(rt, pb)) || (mAny(ra, pb) && mAny(rt, pa))
+                    if (ok) {
+                        val al = r.optJSONObject("album")
+                        val u = al?.optString("cover_xl").orEmpty().ifEmpty { al?.optString("cover_big").orEmpty() }
+                        if (u.isNotEmpty()) return CoverHit(u, an, clean(tn).ifEmpty { tn })
+                    }
+                }
+            } catch (t: Throwable) {
+                err = err ?: t
+            }
+        }
+        if (err != null) throw err
         return null
     }
 
