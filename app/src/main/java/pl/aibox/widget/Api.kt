@@ -108,8 +108,11 @@ object Api {
     private fun clean(s: String): String =
         s.replace(Regex("\\(.*?\\)|\\[.*?]"), " ")
             .replace(Regex("(?i)\\s+(feat\\.?|ft\\.?|featuring)\\s.*$"), "")
-            .replace(Regex("(?i)\\s*-\\s*(remaster(ed)?|radio edit|single version|mono|stereo).*$"), "")
-            .trim()
+            .replace(Regex("(?i)\\s*-\\s*(remaster(ed)?|radio edit|single version|mono|stereo|extended|club mix|remix|version|edit).*$"), "")
+            .replace(Regex("(?i)\\b(https?://\\S+|www\\.\\S+|\\S+\\.(pl|com|fm|eu|net)\\b)"), " ")
+            .replace(Regex("(?i)\\b(nowo[sś][cć]|premiera|hit|live|hd|official (video|audio)|lyrics?|video|audio)\\b"), " ")
+            .replace(Regex("\\s{2,}"), " ")
+            .trim(' ', '-', '|', '~', '•', '–', '—', '/', ':')
 
     private fun norm(s: String): String =
         java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)

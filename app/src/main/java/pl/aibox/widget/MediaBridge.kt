@@ -207,7 +207,7 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
         if (MediaListenerService.instance == null) return ""
         val notes = activeNotes()
         val media = notes.filter { isMediaNote(it) }
-        val names = media.map { it.packageName }.distinct().take(3).joinToString(", ")
+        val names = media.map { it.packageName }.distinct().take(4).joinToString(", ")
         return "sesje: 0 · powiadomienia: ${notes.size} · audio: ${media.size}" +
             if (names.isNotEmpty()) " ($names)" else ""
     }
@@ -385,10 +385,14 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
     private fun coverPairs(artist: String, title: String): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
         fun split(f: String) {
-            val parts = f.split(" - ").map { it.trim() }.filter { it.isNotEmpty() }
+            val parts = f.split(Regex("\\s+[-–—|•~]\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
             if (parts.size >= 2) {
-                out += parts[0] to parts.drop(1).joinToString(" - ")
-                if (parts.size > 2) out += parts.dropLast(1).joinToString(" - ") to parts.last()
+                out += parts[0] to parts[1]
+                if (parts.size > 2) {
+                    out += parts[1] to parts[2]
+                    out += parts[0] to parts.drop(1).joinToString(" - ")
+                    out += parts.dropLast(1).joinToString(" - ") to parts.last()
+                }
             }
         }
         split(title)
