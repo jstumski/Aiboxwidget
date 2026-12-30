@@ -207,7 +207,7 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
         if (MediaListenerService.instance == null) return ""
         val notes = activeNotes()
         val media = notes.filter { isMediaNote(it) }
-        val names = media.map { it.packageName }.distinct().take(4).joinToString(", ")
+        val names = media.map { it.packageName }.distinct().take(6).joinToString(", ")
         return "sesje: 0 · powiadomienia: ${notes.size} · audio: ${media.size}" +
             if (names.isNotEmpty()) " ($names)" else ""
     }
@@ -395,8 +395,9 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
                 }
             }
         }
+        // oba pola bywa "A - B" (np. nazwa stacji w jednym, utwór w drugim): sprawdzamy oba
+        split(artist)
         split(title)
-        if (out.isEmpty()) split(artist)
         if (artist.isNotBlank() && title.isNotBlank()) out += artist.trim() to title.trim()
         return out.filter { it.first.length >= 2 && it.second.length >= 2 }.distinct().take(3)
     }
