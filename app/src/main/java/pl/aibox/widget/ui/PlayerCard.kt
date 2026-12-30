@@ -231,8 +231,33 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
         }
     }
 
+    /** Kwadratowa okładka na szerokiej karcie: cała okładka na środku, boki wypełnione rozmytą kopią. */
+    private fun fitCover(b: Bitmap): Bitmap? {
+        val cw = card.width().toInt()
+        val ch = card.height().toInt()
+        if (cw <= 0 || ch <= 0) return null
+        val ar = b.width.toFloat() / b.height
+        if (ar < 0.85f || ar > 1.18f || cw.toFloat() / ch < 1.12f) return null
+        return try {
+            val out = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(out)
+            val p = Paint(Paint.FILTER_BITMAP_FLAG)
+            val tiny = Bitmap.createScaledBitmap(b, 16, 16, true)
+            cv.drawBitmap(tiny, null, RectF(0f, 0f, cw.toFloat(), ch.toFloat()), p)
+            cv.drawColor(0x66000000)
+            val side = ch.toFloat()
+            val l = (cw - side) / 2f
+            cv.drawBitmap(b, null, RectF(l, 0f, l + side, side), p)
+            out
+        } catch (_: Throwable) { null }
+    }
+
+    private var fitted: Bitmap? = null
+
     private fun updateShader() {
-        val b = cover
+        val b0 = cover
+        fitted = if (b0 != null) fitCover(b0) else null
+        val b = fitted ?: b0
         coverLight = b != null && isLight(b)
         lightBg = Themes.current.light
         applyTheme()
@@ -249,7 +274,7 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
             pulseColor = android.graphics.Color.HSVToColor(hsv)
         } catch (_: Exception) { pulseColor = 0xFFFFFFFF.toInt() }
         val sh = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        val scale = maxOf(card.width() / b.width, card.height() / b.height)
+        val scale = if (fitted != null) 1f else maxOf(card.width() / b.width, card.height() / b.height)
         val m = Matrix()
         m.setScale(scale, scale)
         m.postTranslate(
