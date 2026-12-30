@@ -90,6 +90,35 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         }
     }
 
+    private val altPrefs by lazy { context.getSharedPreferences("cache", Context.MODE_PRIVATE) }
+    private var dayLoadT = 0L
+    @Volatile private var dayLoading = false
+
+    private fun loadDay() {
+        val now = System.currentTimeMillis()
+        if (dayLoading || now - dayLoadT < 20_000L) return
+        dayLoading = true
+        dayLoadT = now
+        Thread {
+            try {
+                val cal = java.util.Calendar.getInstance()
+                cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
+                cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+                TripState.dayBase = TripDb(context).dayTotal(cal.timeInMillis, TripState.curId)
+            } catch (_: Throwable) {
+            } finally { dayLoading = false }
+        }.start()
+    }
+
+    /** Dystans do pokazania: co 6 s na zmianę dystans trasy i suma dnia (gdy jest większa). */
+    private fun distShown(trip: Double, active: Boolean): Pair<Double, Boolean> {
+        if (!altPrefs.getBoolean("trip_alt", true)) return trip to false
+        loadDay()
+        val total = if (active) TripState.dayBase + trip else TripState.dayBase
+        if (total < trip + 100.0) return trip to false
+        return if ((SystemClock.uptimeMillis() / 6000L) % 2L == 1L) total to true else trip to false
+    }
+
     private val tileRect = RectF()
 
     private fun avgKmh(dist: Double, ms: Long) = if (ms > 0) dist / (ms / 1000.0) * 3.6 else 0.0
@@ -264,14 +293,16 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         val topH = h * 0.44f
         big.color = th.time
         big.typeface = if (th.bold) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-light", Typeface.NORMAL)
-        val num = String.format(Locale("pl", "PL"), "%.1f", dist / 1000.0)
+        val (shown, isDay) = distShown(dist, active)
+        val num = String.format(Locale("pl", "PL"), "%.1f", shown / 1000.0)
+        if (isDay) big.color = 0xFF38C6E0.toInt()
         TextFit.singleLine(big, num, w * 0.26f, topH, topH)
         val bf = big.fontMetrics
         val by = content.top + topH / 2f - (bf.ascent + bf.descent) / 2f
         drawText(c, num, content.left, by, big)
-        unit.color = muted
+        unit.color = if (isDay) 0xFF38C6E0.toInt() else muted
         unit.textSize = big.textSize * 0.45f
-        drawText(c, " km", content.left + big.measureText(num), by, unit)
+        drawText(c, if (isDay) " dziś" else " km", content.left + big.measureText(num), by, unit)
 
         val avg = if (ms > 0) dist / (ms / 1000.0) * 3.6 else 0.0
         val px0 = content.left + w * 0.38f
@@ -319,11 +350,12 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         val tw = (w - g) / 2f
         val th2 = (h - g) / 2f
         val avg = if (ms > 0) dist / (ms / 1000.0) * 3.6 else 0.0
+        val (shown, isDay) = distShown(dist, active)
         val vals = listOf(
-            String.format(Locale("pl", "PL"), "%.1f", dist / 1000.0), fmtDur(ms),
+            String.format(Locale("pl", "PL"), "%.1f", shown / 1000.0), fmtDur(ms),
             String.format(Locale.US, "%.0f", avg), String.format(Locale.US, "%.0f", mx * 3.6f)
         )
-        val units = listOf("km", "h", "km/h", "km/h")
+        val units = listOf(if (isDay) "dziś" else "km", "h", "km/h", "km/h")
         val cols = intArrayOf(0xFF3DDC84.toInt(), 0xFF5EA8FF.toInt(), 0xFFFFC93C.toInt(), 0xFFFF7A3C.toInt())
         val icons = intArrayOf(3, 0, 1, 2)
         val pad = 6f * dp
@@ -353,7 +385,7 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
             big.color = th.time
             big.textAlign = Paint.Align.LEFT
             drawText(c, vals[i], l + numX, cy - (bf.ascent + bf.descent) / 2f, big)
-            unit.color = cols[i]
+            unit.color = if (i == 0 && isDay) 0xFF38C6E0.toInt() else cols[i]
             unit.textAlign = Paint.Align.RIGHT
             drawText(c, units[i], l + tw - pad, cy - (uf.ascent + uf.descent) / 2f, unit)
             unit.textAlign = Paint.Align.LEFT

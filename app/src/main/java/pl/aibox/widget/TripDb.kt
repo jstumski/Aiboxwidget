@@ -31,6 +31,8 @@ object TripState {
     @Volatile var lastDist = 0.0
     @Volatile var lastMs = 0L
     @Volatile var lastMax = 0f
+    @Volatile var curId = -1L
+    @Volatile var dayBase = 0.0
 
     private const val N = 120
     private const val SLOT = 15_000L
@@ -178,6 +180,11 @@ class TripDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "trips.db"
         }
         return out
     }
+
+    /** Suma dystansu zapisanych tras od podanej chwili, bez trasy o id exceptId. */
+    fun dayTotal(since: Long, exceptId: Long): Double =
+        readableDatabase.rawQuery("SELECT COALESCE(SUM(dist),0) FROM trips WHERE end>0 AND start>=? AND id<>?",
+            arrayOf(since.toString(), exceptId.toString())).use { if (it.moveToFirst()) it.getDouble(0) else 0.0 }
 
     fun points(id: Long): List<Pt> {
         val out = ArrayList<Pt>()

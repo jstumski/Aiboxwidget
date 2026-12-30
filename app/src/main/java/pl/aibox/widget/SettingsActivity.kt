@@ -246,6 +246,10 @@ class SettingsActivity : Activity() {
         add(stepper("Start nagrywania od prędkości", "$sk km/h", { pset("lg_start_kmh", (sk - 1).coerceAtLeast(3)) }, { pset("lg_start_kmh", (sk + 1).coerceAtMost(30)) }))
         val sm = ps("lg_stop_min", 5)
         add(stepper("Koniec trasy po postoju", "$sm min", { pset("lg_stop_min", (sm - 1).coerceAtLeast(1)) }, { pset("lg_stop_min", (sm + 1).coerceAtMost(30)) }))
+        val rm = ps("lg_resume_min", 30)
+        add(stepper("Wznów trasę, jeśli ruszysz w ciągu", if (rm == 0) "wył." else "$rm min",
+            { pset("lg_resume_min", (rm - 10).coerceAtLeast(0)) }, { pset("lg_resume_min", (rm + 10).coerceAtMost(240)) }))
+        add(toggle("Dystans trasy na zmianę z dystansem dnia", prefs.getBoolean("trip_alt", true)) { prefs.edit().putBoolean("trip_alt", it).apply() })
         val lim = ps("lg_limit", 0)
         add(stepper("Sygnał po przekroczeniu prędkości", if (lim == 0) "wył." else "$lim km/h",
             { pset("lg_limit", if (lim <= 30) 0 else lim - 10) },

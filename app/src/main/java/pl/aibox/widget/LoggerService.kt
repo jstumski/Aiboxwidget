@@ -203,18 +203,30 @@ class LoggerService : Service(), LocationListener {
         Pt(now, loc.latitude, loc.longitude, if (loc.hasAltitude()) loc.altitude else 0.0, spd)
 
     private fun beginTrip(loc: Location, spd: Float, now: Long) {
-        tripId = db.begin(now)
-        dist = 0.0
-        moving = 0L
-        maxs = spd
-        startT = now
+        // krótki postój (śmieci, sklep, wyłączony silnik): kontynuuj poprzednią trasę zamiast liczyć od zera
+        val win = sp.getInt("lg_resume_min", 30).coerceIn(0, 240) * 60_000L
+        val prevTrip = if (win > 0) try { db.trips().firstOrNull() } catch (_: Exception) { null } else null
+        val resume = prevTrip != null && prevTrip.end > 0 && now - prevTrip.end in 0..win
+        if (resume && prevTrip != null) {
+            tripId = prevTrip.id
+            dist = prevTrip.dist
+            moving = prevTrip.moving
+            maxs = maxOf(prevTrip.maxs, spd)
+            startT = prevTrip.start
+        } else {
+            tripId = db.begin(now)
+            dist = 0.0
+            moving = 0L
+            maxs = spd
+            startT = now
+        }
         lastMoveT = now
         fast = 0
         nextBreak = 0L
         lastCkpt = now
         lastStored = loc
         lastStoreT = now
-        TripState.clearHist()
+        if (!resume) TripState.clearHist()
         val pt0 = point(loc, spd, now)
         val tid0 = tripId
         dbIo.execute { try { db.addPoint(tid0, pt0) } catch (_: Exception) {} }
@@ -224,6 +236,7 @@ class LoggerService : Service(), LocationListener {
 
     private fun publish() {
         TripState.active = tripId >= 0
+        TripState.curId = tripId
         TripState.dist = dist
         TripState.movingMs = moving
         TripState.maxs = maxs
@@ -233,6 +246,7 @@ class LoggerService : Service(), LocationListener {
         val id = tripId
         if (id < 0) return
         tripId = -1L
+        TripState.curId = -1L
         TripState.active = false
         TripState.speed = 0f
         val d = dist

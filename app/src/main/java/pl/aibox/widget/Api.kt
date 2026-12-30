@@ -123,6 +123,8 @@ object Api {
      * (radia podają raz "Wykonawca - Tytuł", raz "Tytuł - Wykonawca"): wynik jest dopasowany w obie strony,
      * a zwrócone nazwy wykonawcy i utworu są już we właściwej kolejności.
      */
+    private val coverPool = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
+
     fun trackCover(x: String, y: String, deep: Boolean = true, cancelled: () -> Boolean = { false }): CoverHit? {
         val a = clean(x)
         val b = clean(y)
@@ -141,57 +143,61 @@ object Api {
         fun mAny(rs: List<String>, q: List<String>) = rs.any { r -> q.any { m(r, it) } }
         val pa = parts(a)
         val pb = parts(b)
-        val steps = if (deep) listOf("PL" to "$a $b", "US" to "$a $b", "PL" to b, "PL" to a) else listOf("PL" to "$a $b", "US" to "$a $b")
+        fun matches(artist: String, track: String): Boolean {
+            val ra = parts(artist)
+            val rt = listOf(norm(clean(track)), norm(track)).filter { it.length >= 2 }
+            if (ra.isEmpty() || rt.isEmpty()) return false
+            return (mAny(ra, pa) && mAny(rt, pb)) || (mAny(ra, pb) && mAny(rt, pa))
+        }
+        fun itunes(country: String, term: String): CoverHit? {
+            val q = java.net.URLEncoder.encode(term, "UTF-8")
+            val arr = JSONObject(get("https://itunes.apple.com/search?term=$q&entity=song&limit=25&country=$country"))
+                .optJSONArray("results") ?: return null
+            for (i in 0 until arr.length()) {
+                val r = arr.getJSONObject(i)
+                if (!matches(r.optString("artistName"), r.optString("trackName"))) continue
+                val u = r.optString("artworkUrl100")
+                if (u.isNotEmpty()) {
+                    return CoverHit(u.replace("100x100bb", "600x600bb"), r.optString("artistName"), clean(r.optString("trackName")).ifEmpty { r.optString("trackName") })
+                }
+            }
+            return null
+        }
+        fun deezer(term: String): CoverHit? {
+            val q = java.net.URLEncoder.encode(term, "UTF-8")
+            val arr = JSONObject(get("https://api.deezer.com/search?q=$q&limit=15")).optJSONArray("data") ?: return null
+            for (i in 0 until arr.length()) {
+                val r = arr.getJSONObject(i)
+                val an = r.optJSONObject("artist")?.optString("name") ?: ""
+                val tn = r.optString("title")
+                if (!matches(an, tn)) continue
+                val al = r.optJSONObject("album")
+                val u = al?.optString("cover_big").orEmpty().ifEmpty { al?.optString("cover_xl").orEmpty() }
+                if (u.isNotEmpty()) return CoverHit(u, an, clean(tn).ifEmpty { tn })
+            }
+            return null
+        }
+        // wszystkie zapytania naraz (iTunes + Deezer); wygrywa pierwsze trafienie
+        val jobs = ArrayList<() -> CoverHit?>()
+        jobs += { itunes("PL", "$a $b") }
+        jobs += { itunes("US", "$a $b") }
+        if (deep) { jobs += { itunes("PL", b) }; jobs += { itunes("PL", a) } }
+        jobs += { deezer("artist:\"$a\" track:\"$b\"") }
+        jobs += { deezer("artist:\"$b\" track:\"$a\"") }
+        jobs += { deezer("$a $b") }
+        val cs = java.util.concurrent.ExecutorCompletionService<CoverHit?>(coverPool)
+        jobs.forEach { j -> cs.submit(java.util.concurrent.Callable { if (cancelled()) null else j() }) }
         var err: Throwable? = null
-        for ((country, term) in steps) {
+        repeat(jobs.size) {
             if (cancelled()) return null
+            val f = cs.poll(8, java.util.concurrent.TimeUnit.SECONDS) ?: return null
             try {
-                val q = java.net.URLEncoder.encode(term, "UTF-8")
-                val arr = JSONObject(get("https://itunes.apple.com/search?term=$q&entity=song&limit=25&country=$country"))
-                    .optJSONArray("results") ?: continue
-                for (i in 0 until arr.length()) {
-                    val r = arr.getJSONObject(i)
-                    val ra = parts(r.optString("artistName"))
-                    val rt = listOf(norm(clean(r.optString("trackName"))), norm(r.optString("trackName"))).filter { it.length >= 2 }
-                    if (ra.isEmpty() || rt.isEmpty()) continue
-                    val ok = (mAny(ra, pa) && mAny(rt, pb)) || (mAny(ra, pb) && mAny(rt, pa))
-                    if (ok) {
-                        val u = r.optString("artworkUrl100")
-                        if (u.isNotEmpty()) {
-                            return CoverHit(u.replace("100x100bb", "600x600bb"), r.optString("artistName"), clean(r.optString("trackName")).ifEmpty { r.optString("trackName") })
-                        }
-                    }
-                }
-            } catch (t: Throwable) {
-                err = t
+                f.get()?.let { return it }
+            } catch (e: java.util.concurrent.ExecutionException) {
+                err = e.cause ?: e
             }
         }
-        // zapas: Deezer (bez klucza), gdy iTunes nic nie zwrócił lub nie odpowiada
-        val dz = listOf("artist:\"$a\" track:\"$b\"", "artist:\"$b\" track:\"$a\"") + (if (deep) listOf("$a $b") else emptyList())
-        for (term in dz) {
-            if (cancelled()) return null
-            try {
-                val q = java.net.URLEncoder.encode(term, "UTF-8")
-                val arr = JSONObject(get("https://api.deezer.com/search?q=$q&limit=15")).optJSONArray("data") ?: continue
-                for (i in 0 until arr.length()) {
-                    val r = arr.getJSONObject(i)
-                    val an = r.optJSONObject("artist")?.optString("name") ?: ""
-                    val tn = r.optString("title")
-                    val ra = parts(an)
-                    val rt = listOf(norm(clean(tn)), norm(tn)).filter { it.length >= 2 }
-                    if (ra.isEmpty() || rt.isEmpty()) continue
-                    val ok = (mAny(ra, pa) && mAny(rt, pb)) || (mAny(ra, pb) && mAny(rt, pa))
-                    if (ok) {
-                        val al = r.optJSONObject("album")
-                        val u = al?.optString("cover_xl").orEmpty().ifEmpty { al?.optString("cover_big").orEmpty() }
-                        if (u.isNotEmpty()) return CoverHit(u, an, clean(tn).ifEmpty { tn })
-                    }
-                }
-            } catch (t: Throwable) {
-                err = err ?: t
-            }
-        }
-        if (err != null) throw err
+        err?.let { throw it }
         return null
     }
 
