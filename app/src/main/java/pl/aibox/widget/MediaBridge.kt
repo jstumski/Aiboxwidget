@@ -300,7 +300,7 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
         val origTitle = title
         val tcv = trackCoverFor(artist, title, bmp)
         if (tcv != null) {
-            bmp = tcv.bmp; srcLabel = "iTunes"
+            bmp = tcv.bmp; srcLabel = tcv.source
             title = tcv.track; artist = tcv.artist
         }
         val junk = Regex("^[A-Z0-9]+(_[A-Z0-9]+)+$").matches(title.trim())
@@ -347,7 +347,7 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
         return null
     }
 
-    class Cover(val bmp: Bitmap, val artist: String, val track: String)
+    class Cover(val bmp: Bitmap, val artist: String, val track: String, val source: String = "iTunes")
 
     private class CEntry(val c: Cover?, val until: Long)
 
@@ -432,7 +432,7 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
                         val h = Api.trackCover(x, y, idx == 0) { wantKey != key }
                         if (h != null) {
                             val b = decode(h.url)
-                            if (b != null) { res = Cover(b, h.artist, h.track); break }
+                            if (b != null) { res = Cover(b, h.artist, h.track, h.source); break }
                             failed = true
                         }
                     } catch (_: Throwable) {
@@ -476,7 +476,7 @@ class MediaBridge(private val ctx: Context, private val card: PlayerCard) : Play
         noteSrc = ns
         if (ns != null) {
             val tc = trackCoverFor(ns.text, ns.title, ns.icon)
-            card.coverSource = if (tc != null) "iTunes" else if (ns.icon == null) "" else if (looksLikeLogo(ns.icon!!)) "logo stacji" else "powiadomienie"
+            card.coverSource = if (tc != null) tc.source else if (ns.icon == null) "" else if (looksLikeLogo(ns.icon!!)) "logo stacji" else "powiadomienie"
             card.station = if (tc != null) pickStation(listOf(ns.text, ns.title), tc.track, tc.artist) else ""
             card.show(
                 tc?.track ?: ns.title.ifBlank { appLabel(ns.pkg) }, tc?.artist ?: ns.text, tc?.bmp ?: ns.icon, ns.playing,

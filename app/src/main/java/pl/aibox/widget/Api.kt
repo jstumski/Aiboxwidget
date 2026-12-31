@@ -103,7 +103,7 @@ object Api {
         return nominatim(lat, lon)
     }
 
-    class CoverHit(val url: String, val artist: String, val track: String)
+    class CoverHit(val url: String, val artist: String, val track: String, val source: String = "iTunes")
 
     private fun clean(s: String): String =
         s.replace(Regex("\\(.*?\\)|\\[.*?]"), " ")
@@ -173,7 +173,7 @@ object Api {
                 if (!matches(an, tn)) continue
                 val al = r.optJSONObject("album")
                 val u = al?.optString("cover_big").orEmpty().ifEmpty { al?.optString("cover_xl").orEmpty() }
-                if (u.isNotEmpty()) return CoverHit(u, an, clean(tn).ifEmpty { tn })
+                if (u.isNotEmpty()) return CoverHit(u, an, clean(tn).ifEmpty { tn }, "Deezer")
             }
             return null
         }
