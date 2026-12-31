@@ -8,7 +8,7 @@ import android.os.SystemClock
  * Tekst w jednej linii. Gdy mieści się w maxW, rysuje go normalnie; gdy nie,
  * przewija go w tę i z powrotem z pauzami na obu końcach. Wymaga textAlign = LEFT.
  */
-class Marquee(private val speedDp: Float = 36f, private val pauseMs: Float = 1500f) {
+class Marquee(private val speedDp: Float = 36f, private val pauseMs: Float = 1500f, private val loop: Boolean = false) {
     private var key = ""
     private var t0 = 0L
     var active = false
@@ -41,6 +41,21 @@ class Marquee(private val speedDp: Float = 36f, private val pauseMs: Float = 150
         }
         active = true
         val fm = p.fontMetrics
+        if (loop) {
+            // płynny przewijany pasek: tekst jedzie w lewo, za nim wraca jego kopia
+            val gap = maxW * 0.3f
+            val span = tw + gap
+            val run = span / (speedDp * dp) * 1000f
+            val cyc = (pauseMs + run).toLong().coerceAtLeast(1L)
+            val tt = ((SystemClock.uptimeMillis() - t0) % cyc).toFloat()
+            val o = if (tt < pauseMs) 0f else Math.round((tt - pauseMs) / 1000f * speedDp * dp).toFloat()
+            c.save()
+            c.clipRect(x, baseline + fm.ascent, x + maxW, baseline + fm.descent)
+            drawOutlined(c, text, x - o, baseline, p, outline)
+            drawOutlined(c, text, x - o + span, baseline, p, outline)
+            c.restore()
+            return
+        }
         val overflow = tw - maxW
         val travel = overflow / (speedDp * dp) * 1000f
         val cycle = 2f * (pauseMs + travel)

@@ -237,7 +237,7 @@ class PlayerCard(context: Context) : NeonCard(context, "Odtwarzacz", Palette.MAG
         val ch = card.height().toInt()
         if (cw <= 0 || ch <= 0) return null
         val ar = b.width.toFloat() / b.height
-        if (ar < 0.85f || ar > 1.18f || cw.toFloat() / ch < 1.12f) return null
+        if (coverSource != "iTunes" || ar < 0.85f || ar > 1.18f || cw.toFloat() / ch < 1.12f) return null
         return try {
             val out = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888)
             val cv = Canvas(out)

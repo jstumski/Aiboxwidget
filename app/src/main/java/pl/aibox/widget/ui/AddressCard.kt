@@ -17,7 +17,7 @@ class AddressCard(context: Context) : NeonCard(context, "Lokalizacja", Palette.G
     }
     private val plate = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
-    private val streetM = Marquee()
+    private val streetM = Marquee(speedDp = 55f, pauseMs = 1200f, loop = true)
 
     /** Miejscowość jest teraz tylko w module pogody; parametr zostaje dla zgodności wywołań. */
     @Suppress("UNUSED_PARAMETER")
@@ -53,7 +53,7 @@ class AddressCard(context: Context) : NeonCard(context, "Lokalizacja", Palette.G
         val ip = ph * 0.22f
         val iw = (w - 2f * ip).coerceAtLeast(1f)
         val th = ph * 0.62f
-        TextFit.fitOrScroll(textPaint, street, iw, th, th, 12f * sp, th)
+        TextFit.fitOrScroll(textPaint, street, iw, th, th, th * 0.6f, th * 0.85f)
         val f = textPaint.fontMetrics
         streetM.draw(c, street, textPaint, content.left + ip, top + ph / 2f - (f.ascent + f.descent) / 2f, iw, dp, false, null)
         if (streetM.active) postInvalidateOnAnimation()
