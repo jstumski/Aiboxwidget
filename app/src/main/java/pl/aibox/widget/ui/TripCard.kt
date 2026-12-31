@@ -77,6 +77,13 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
                 c.drawArc(oval, 150f, 240f, false, stroke)
                 c.drawLine(cx, cy + 0.08f * s, cx + 0.26f * s, cy - 0.2f * s, stroke)
             }
+            4 -> {
+                oval.set(cx - 0.4f * s, cy - 0.32f * s, cx + 0.4f * s, cy + 0.42f * s)
+                c.drawRoundRect(oval, 0.1f * s, 0.1f * s, stroke)
+                c.drawLine(cx - 0.4f * s, cy - 0.06f * s, cx + 0.4f * s, cy - 0.06f * s, stroke)
+                c.drawLine(cx - 0.18f * s, cy - 0.46f * s, cx - 0.18f * s, cy - 0.2f * s, stroke)
+                c.drawLine(cx + 0.18f * s, cy - 0.46f * s, cx + 0.18f * s, cy - 0.2f * s, stroke)
+            }
             3 -> {
                 c.drawLine(cx - 0.3f * s, cy + 0.3f * s, cx + 0.3f * s, cy - 0.3f * s, stroke)
                 c.drawCircle(cx - 0.32f * s, cy + 0.32f * s, 0.1f * s, stroke)
@@ -295,14 +302,22 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         big.typeface = if (th.bold) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-light", Typeface.NORMAL)
         val (shown, isDay) = distShown(dist, active)
         val num = String.format(Locale("pl", "PL"), "%.1f", shown / 1000.0)
-        if (isDay) big.color = 0xFF38C6E0.toInt()
-        TextFit.singleLine(big, num, w * 0.26f, topH, topH)
+        val xo = 5f * dp
+        if (isDay) {
+            tileRect.set(content.left, content.top + topH * 0.04f, content.left + w * 0.37f, content.top + topH * 0.96f)
+            dotPaint.color = 0xFF3A2563.toInt()
+            c.drawRoundRect(tileRect, 8f * dp, 8f * dp, dotPaint)
+            chartPaint.color = 0xFFA97BFF.toInt()
+            chartPaint.strokeWidth = 1.2f * dp
+            c.drawRoundRect(tileRect, 8f * dp, 8f * dp, chartPaint)
+        }
+        TextFit.singleLine(big, num, w * 0.26f - xo, topH * 0.9f, topH * 0.9f)
         val bf = big.fontMetrics
         val by = content.top + topH / 2f - (bf.ascent + bf.descent) / 2f
-        drawText(c, num, content.left, by, big)
-        unit.color = if (isDay) 0xFF38C6E0.toInt() else muted
+        drawText(c, num, content.left + xo, by, big)
+        unit.color = if (isDay) 0xFFC9ADFF.toInt() else muted
         unit.textSize = big.textSize * 0.45f
-        drawText(c, if (isDay) " dziś" else " km", content.left + big.measureText(num), by, unit)
+        drawText(c, if (isDay) " dziś" else " km", content.left + xo + big.measureText(num), by, unit)
 
         val avg = if (ms > 0) dist / (ms / 1000.0) * 3.6 else 0.0
         val px0 = content.left + w * 0.38f
@@ -357,7 +372,7 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         )
         val units = listOf(if (isDay) "dziś" else "km", "h", "km/h", "km/h")
         val cols = intArrayOf(0xFF3DDC84.toInt(), 0xFF5EA8FF.toInt(), 0xFFFFC93C.toInt(), 0xFFFF7A3C.toInt())
-        val icons = intArrayOf(3, 0, 1, 2)
+        val icons = intArrayOf(if (isDay) 4 else 3, 0, 1, 2)
         val pad = 6f * dp
         val isz = th2 * 0.46f
         unit.textSize = th2 * 0.27f
@@ -374,18 +389,24 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
             val l = content.left + (i % 2) * (tw + g)
             val t = content.top + (i / 2) * (th2 + g)
             tileRect.set(l, t, l + tw, t + th2)
-            dotPaint.color = Palette.alpha(th.text, 0x1C)
+            val dayTile = i == 0 && isDay
+            dotPaint.color = if (dayTile) 0xFF3A2563.toInt() else Palette.alpha(th.text, 0x1C)
             c.drawRoundRect(tileRect, 8f * dp, 8f * dp, dotPaint)
+            if (dayTile) {
+                chartPaint.color = 0xFFA97BFF.toInt()
+                chartPaint.strokeWidth = 1.2f * dp
+                c.drawRoundRect(tileRect, 8f * dp, 8f * dp, chartPaint)
+            }
             tileRect.set(l, t + th2 * 0.16f, l + 3f * dp, t + th2 * 0.84f)
-            dotPaint.color = cols[i]
+            dotPaint.color = if (dayTile) 0xFFA97BFF.toInt() else cols[i]
             c.drawRoundRect(tileRect, 1.5f * dp, 1.5f * dp, dotPaint)
             val cy = t + th2 / 2f
-            stroke.color = cols[i]
+            stroke.color = if (dayTile) 0xFFC9ADFF.toInt() else cols[i]
             drawIcon(c, icons[i], l + 3f * dp + pad + isz / 2f, cy, isz)
             big.color = th.time
             big.textAlign = Paint.Align.LEFT
             drawText(c, vals[i], l + numX, cy - (bf.ascent + bf.descent) / 2f, big)
-            unit.color = if (i == 0 && isDay) 0xFF38C6E0.toInt() else cols[i]
+            unit.color = if (dayTile) 0xFFC9ADFF.toInt() else cols[i]
             unit.textAlign = Paint.Align.RIGHT
             drawText(c, units[i], l + tw - pad, cy - (uf.ascent + uf.descent) / 2f, unit)
             unit.textAlign = Paint.Align.LEFT
