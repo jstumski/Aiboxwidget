@@ -110,13 +110,13 @@ class TripCard(context: Context) : NeonCard(context, "Trasa", Palette.CYAN, fals
         }.start()
     }
 
-    /** Dystans do pokazania: co 6 s na zmianę dystans trasy i suma dnia (gdy jest większa). */
+    /** Dystans do pokazania: co 3 s na zmianę dystans trasy i suma dnia (gdy jest większa). */
     private fun distShown(trip: Double, active: Boolean): Pair<Double, Boolean> {
         if (!altPrefs.getBoolean("trip_alt", true)) return trip to false
         loadDay()
         val total = if (active) TripState.dayBase + trip else TripState.dayBase
         if (total < trip + 100.0) return trip to false
-        return if ((SystemClock.uptimeMillis() / 6000L) % 2L == 1L) total to true else trip to false
+        return if ((SystemClock.uptimeMillis() / 3000L) % 2L == 1L) total to true else trip to false
     }
 
     private val tileRect = RectF()
